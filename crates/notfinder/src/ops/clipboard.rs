@@ -64,6 +64,22 @@ impl Ops {
             .filter(|cut| cut.change_count == nf_macos::pasteboard::change_count())
     }
 
+    /// Whether `sources` match the pending cut without consuming it (for
+    /// labelling the context menu "Move Here" instead of "Paste").
+    pub fn is_cut_for(&self, sources: &[PathBuf], change_count: isize) -> bool {
+        let Some(cut) = &self.cut else {
+            return false;
+        };
+        if cut.change_count != change_count {
+            return false;
+        }
+        let mut a = cut.paths.clone();
+        let mut b = sources.to_vec();
+        a.sort();
+        b.sort();
+        a == b
+    }
+
     /// Whether a paste of `sources` should move them (they are the pending
     /// cut). Clears the cut either way once a paste consumed it.
     pub fn take_cut_for(

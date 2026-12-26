@@ -226,11 +226,11 @@ impl Workspace {
         if placed > 0 {
             let dests: Vec<PathBuf> = outcome.placed.iter().map(|p| p.dest.clone()).collect();
             self.select_in_panes(&dests, cx);
-            crate::status_bar::flash(
-                cx,
-                messages::flash_label(mode, placed),
-                crate::status_bar::FLASH_DURATION,
-            );
+            let flash_msg = messages::flash_label(mode, placed);
+            if outcome.problems.is_empty() && !outcome.cancelled {
+                crate::notices::show(cx, flash_msg.clone());
+            }
+            crate::status_bar::flash(cx, flash_msg, crate::status_bar::FLASH_DURATION);
         }
         self.refresh_panes(cx);
     }

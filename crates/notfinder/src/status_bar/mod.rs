@@ -26,7 +26,7 @@ use crate::theme::ActiveTheme;
 pub const HEIGHT: gpui::Pixels = px(24.);
 
 /// How long a status flash stays by default.
-pub const FLASH_DURATION: Duration = Duration::from_secs(2);
+pub const FLASH_DURATION: Duration = Duration::from_secs(4);
 
 /// A short message that replaces the status bar's summary for a moment,
 /// such as "Copied 3 items" (spec 40 F09).
@@ -173,6 +173,7 @@ fn listing_summary(listing: &Listing) -> String {
 
 impl Render for StatusBar {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_flash = current_flash(cx).is_some();
         let text = self.summary_text(cx);
         let theme = cx.theme().clone();
         let cut = cut_count(cx);
@@ -199,6 +200,16 @@ impl Render for StatusBar {
                 .text_color(theme.text)
                 .child(text::cut_pill(cut))
         });
+        let summary_el = if is_flash {
+            div()
+                .px(px(8.))
+                .rounded(px(9.))
+                .bg(theme.accent.opacity(0.15))
+                .text_color(theme.accent)
+                .child(text)
+        } else {
+            div().text_color(theme.text_muted).child(text)
+        };
         div()
             .flex_none()
             .h(HEIGHT)
@@ -216,6 +227,6 @@ impl Render for StatusBar {
             .child(shortcuts)
             .child(div().flex_1())
             .children(pill)
-            .child(div().text_color(theme.text_muted).child(text))
+            .child(summary_el)
     }
 }

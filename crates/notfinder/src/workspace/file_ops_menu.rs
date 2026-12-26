@@ -37,6 +37,8 @@ pub struct MenuFacts {
     pub get_info_key: Option<String>,
     /// Files on the pasteboard.
     pub pasteboard_files: usize,
+    /// True when the pasteboard's files are a pending Cut (moves on paste).
+    pub pasteboard_is_cut: bool,
     /// Apps for Open With (single target), already sorted.
     pub open_with: Vec<AppChoice>,
     /// The other pane's folder in split view.
@@ -204,17 +206,23 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
         Command::Copy,
     ));
     out.push(item(
+        n_items(n, "Cut", "Cut {n} Items"),
+        facts,
+        Command::Cut,
+    ));
+    out.push(item(
         n_items(n, "Copy Path", "Copy Paths"),
         facts,
         Command::CopyPath,
     ));
     if single && facts.single_folder && facts.pasteboard_files > 0 {
+        let (one, many) = if facts.pasteboard_is_cut {
+            ("Move 1 Item Into Folder", "Move {n} Items Into Folder")
+        } else {
+            ("Paste 1 Item Into Folder", "Paste {n} Items Into Folder")
+        };
         out.push(item(
-            n_items(
-                facts.pasteboard_files,
-                "Paste 1 Item Into Folder",
-                "Paste {n} Items Into Folder",
-            ),
+            n_items(facts.pasteboard_files, one, many),
             facts,
             Command::PasteInto(facts.targets[0].clone()),
         ));
@@ -322,7 +330,12 @@ fn new_items(facts: &MenuFacts) -> [MenuEntry; 2] {
 pub fn background_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
     let mut out = Vec::new();
     if facts.pasteboard_files > 0 {
-        let label = n_items(facts.pasteboard_files, "Paste 1 Item", "Paste {n} Items");
+        let (one, many) = if facts.pasteboard_is_cut {
+            ("Move 1 Item Here", "Move {n} Items Here")
+        } else {
+            ("Paste 1 Item", "Paste {n} Items")
+        };
+        let label = n_items(facts.pasteboard_files, one, many);
         out.push(match &facts.folder {
             Some(folder) => item(label, facts, Command::PasteInto(folder.clone())),
             // Search results: ⌘V's command, refused with its notice.
@@ -406,6 +419,7 @@ impl Workspace {
             quick_look_key: crate::keymap::display_binding("preview.quicklook", cx),
             get_info_key: crate::keymap::display_binding("file.info", cx),
             pasteboard_files: 0,
+            pasteboard_is_cut: false,
             open_with: Vec::new(),
             other_pane: self.other_pane_folder(cx),
             return_opens_items: crate::keymap::return_opens_items(cx),
@@ -424,14 +438,22 @@ impl Workspace {
                 })
                 .unwrap_or_default();
             let tags = crate::tags::gather(&tag_targets, &tags_in_use, MAX_OWN_TAGS);
-            (apps, nf_macos::pasteboard::read_files().len(), tags)
+            let pb_files = nf_macos::pasteboard::read_files();
+            let pb_change = nf_macos::pasteboard::change_count();
+            (apps, pb_files, pb_change, tags)
         });
         cx.spawn_in(window, async move |this, cx| {
-            let (open_with, pasteboard_files, tags) = gather.await;
+            let (open_with, pb_files, pb_change, tags) = gather.await;
             this.update_in(cx, |ws, window, cx| {
+                let pasteboard_files = pb_files.len();
+                let pasteboard_is_cut = pasteboard_files > 0
+                    && crate::ops::ops(cx)
+                        .read(cx)
+                        .is_cut_for(&pb_files, pb_change);
                 let facts = MenuFacts {
                     open_with,
                     pasteboard_files,
+                    pasteboard_is_cut,
                     tags,
                     ..facts_base
                 };
@@ -511,6 +533,7 @@ pub(super) mod tests {
             quick_look_key: Some("⌘Y".into()),
             get_info_key: Some("⌘I".into()),
             pasteboard_files: 0,
+            pasteboard_is_cut: false,
             open_with: Vec::new(),
             other_pane: None,
             return_opens_items: false,
@@ -563,6 +586,7 @@ pub(super) mod tests {
                 "Quick Look",
                 "—",
                 "Copy",
+                "Cut",
                 "Copy Path",
                 "—",
                 "Rename",
@@ -635,6 +659,7 @@ pub(super) mod tests {
             "Open 3 Items",
             "Quick Look 3 Items",
             "Copy 3 Items",
+            "Cut 3 Items",
             "Copy Paths",
             "Duplicate 3 Items",
             "Make 3 Symlinks in Other Pane",
@@ -725,6 +750,16 @@ pub(super) mod tests {
             labels(&background_menu(&f, MenuExtras::default())),
             ["Paste 2 Items", "—", "New Folder", "New File"]
         );
+        f.pasteboard_is_cut = true;
+        assert_eq!(
+            labels(&background_menu(&f, MenuExtras::default())),
+            ["Move 2 Items Here", "—", "New Folder", "New File"]
+        );
+        f.pasteboard_files = 1;
+        assert_eq!(
+            labels(&background_menu(&f, MenuExtras::default())),
+            ["Move 1 Item Here", "—", "New Folder", "New File"]
+        );
     }
 
     #[test]
@@ -734,5 +769,8 @@ pub(super) mod tests {
         f.pasteboard_files = 1;
         assert!(labels(&item_menu(&f, MenuExtras::default()))
             .contains(&"Paste 1 Item Into Folder".to_string()));
+        f.pasteboard_is_cut = true;
+        assert!(labels(&item_menu(&f, MenuExtras::default()))
+            .contains(&"Move 1 Item Into Folder".to_string()));
     }
 }
