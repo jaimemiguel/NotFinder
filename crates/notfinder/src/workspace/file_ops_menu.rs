@@ -39,6 +39,8 @@ pub struct MenuFacts {
     pub pasteboard_files: usize,
     /// True when the pasteboard's files are a pending Cut (moves on paste).
     pub pasteboard_is_cut: bool,
+    /// True when the pasteboard holds plain text (and no files).
+    pub pasteboard_has_text: bool,
     /// Apps for Open With (single target), already sorted.
     pub open_with: Vec<AppChoice>,
     /// The other pane's folder in split view.
@@ -302,6 +304,24 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
     }
     out.push(local_item("Copy to…", facts, Command::CopyToFolder));
     out.push(local_item("Move to…", facts, Command::MoveToFolder));
+    if n == 2 {
+        let both_dirs = facts.targets.iter().all(|p| p.is_dir());
+        let any_dir = facts.targets.iter().any(|p| p.is_dir());
+        if beyond_compare_bin().is_some() {
+            let label = if both_dirs {
+                "Compare Folders in Beyond Compare"
+            } else {
+                "Compare in Beyond Compare"
+            };
+            out.push(local_item(label, facts, Command::CompareSelected));
+        } else if !any_dir && has_vscode() {
+            out.push(local_item(
+                "Compare in VS Code",
+                facts,
+                Command::CompareSelected,
+            ));
+        }
+    }
     if single {
         out.push(item("Reveal in Finder", facts, Command::RevealInFinder));
         if has_ghostty() {
@@ -380,6 +400,34 @@ fn has_vscode() -> bool {
     *PRESENT.get_or_init(|| app_installed("Visual Studio Code.app"))
 }
 
+/// Fast cached path to Beyond Compare's CLI launcher (`bcomp`).
+pub(super) fn beyond_compare_bin() -> Option<PathBuf> {
+    static BIN: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    BIN.get_or_init(|| {
+        let bundles = ["Beyond Compare.app", "Beyond Compare 2.app"];
+        let mut candidates = Vec::new();
+        for bundle in bundles {
+            candidates.push(
+                PathBuf::from("/Applications")
+                    .join(bundle)
+                    .join("Contents/MacOS/bcomp"),
+            );
+            if let Some(home) = std::env::var_os("HOME") {
+                candidates.push(
+                    PathBuf::from(home)
+                        .join("Applications")
+                        .join(bundle)
+                        .join("Contents/MacOS/bcomp"),
+                );
+            }
+        }
+        candidates.push(PathBuf::from("/opt/homebrew/bin/bcomp"));
+        candidates.push(PathBuf::from("/usr/local/bin/bcomp"));
+        candidates.into_iter().find(|p| p.is_file())
+    })
+    .clone()
+}
+
 /// The background menu (spec 21 "Background menu on a local tab").
 pub fn background_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
     let mut out = Vec::new();
@@ -402,6 +450,15 @@ pub fn background_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> 
             None => MenuEntry::item(label, fa::PasteFiles),
         });
         out.push(MenuEntry::Separator);
+    } else if facts.pasteboard_has_text {
+        if let Some(folder) = &facts.folder {
+            out.push(local_item(
+                "Paste Text as New File",
+                facts,
+                Command::PasteTextAsNewFile(folder.clone()),
+            ));
+            out.push(MenuEntry::Separator);
+        }
     }
     if !extras.cloud.is_empty() {
         out.extend(extras.cloud);
@@ -430,6 +487,21 @@ pub fn background_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> 
                 )
                 .accent(),
             ));
+        }
+        if let Some(other) = &facts.other_pane {
+            if beyond_compare_bin().is_some() {
+                out.push(MenuEntry::Item(
+                    MenuItem::new(
+                        "Compare Folders in Beyond Compare",
+                        FileCommand {
+                            command: Command::CompareSelected,
+                            targets: vec![folder.clone(), other.clone()],
+                            anchor: Some(facts.anchor),
+                        },
+                    )
+                    .accent(),
+                ));
+            }
         }
     }
     if !extras.search.is_empty() {
@@ -504,6 +576,7 @@ impl Workspace {
             get_info_key: crate::keymap::display_binding("file.info", cx),
             pasteboard_files: 0,
             pasteboard_is_cut: false,
+            pasteboard_has_text: false,
             open_with: Vec::new(),
             other_pane: self.other_pane_folder(cx),
             return_opens_items: crate::keymap::return_opens_items(cx),
@@ -524,10 +597,11 @@ impl Workspace {
             let tags = crate::tags::gather(&tag_targets, &tags_in_use, MAX_OWN_TAGS);
             let pb_files = nf_macos::pasteboard::read_files();
             let pb_change = nf_macos::pasteboard::change_count();
-            (apps, pb_files, pb_change, tags)
+            let pb_has_text = pb_files.is_empty() && nf_macos::pasteboard::read_text().is_some();
+            (apps, pb_files, pb_change, pb_has_text, tags)
         });
         cx.spawn_in(window, async move |this, cx| {
-            let (open_with, pb_files, pb_change, tags) = gather.await;
+            let (open_with, pb_files, pb_change, pasteboard_has_text, tags) = gather.await;
             this.update_in(cx, |ws, window, cx| {
                 let pasteboard_files = pb_files.len();
                 let pasteboard_is_cut = pasteboard_files > 0
@@ -538,6 +612,7 @@ impl Workspace {
                     open_with,
                     pasteboard_files,
                     pasteboard_is_cut,
+                    pasteboard_has_text,
                     tags,
                     ..facts_base
                 };
@@ -618,6 +693,7 @@ pub(super) mod tests {
             get_info_key: Some("⌘I".into()),
             pasteboard_files: 0,
             pasteboard_is_cut: false,
+            pasteboard_has_text: false,
             open_with: Vec::new(),
             other_pane: None,
             return_opens_items: false,

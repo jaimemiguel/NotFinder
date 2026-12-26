@@ -77,6 +77,10 @@ pub enum Command {
     CopyParentPath,
     /// Paste the pasteboard files into this folder.
     PasteInto(PathBuf),
+    /// Save clipboard text as a new file in this folder.
+    PasteTextAsNewFile(PathBuf),
+    /// Compare two files or folders in Beyond Compare (or VS Code for 2 files).
+    CompareSelected,
     Rename,
     Duplicate,
     MakeAlias,

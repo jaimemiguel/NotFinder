@@ -88,6 +88,7 @@ pub struct StatusBar {
     listing: Option<Entity<Listing>>,
     location: Option<TabLocation>,
     totals: totals::Totals,
+    mount_cache: Option<(std::path::PathBuf, Option<(String, bool)>)>,
     _observe: Option<Subscription>,
 }
 
@@ -104,9 +105,51 @@ impl StatusBar {
     /// The active tab's location (also for tabs without a listing).
     pub fn set_location(&mut self, location: TabLocation, cx: &mut Context<Self>) {
         if self.location.as_ref() != Some(&location) {
-            self.location = Some(location);
+            self.location = Some(location.clone());
+            if let TabLocation::Local(path) = location {
+                self.refresh_mount_label(path, cx);
+            } else {
+                self.mount_cache = None;
+            }
             cx.notify();
         }
+    }
+
+    fn refresh_mount_label(&mut self, path: std::path::PathBuf, cx: &mut Context<Self>) {
+        if self.mount_cache.as_ref().is_some_and(|(p, _)| *p == path) {
+            return;
+        }
+        self.mount_cache = Some((path.clone(), None));
+        cx.spawn(async move |this, cx| {
+            let probe = path.clone();
+            let info = cx
+                .background_executor()
+                .spawn(async move {
+                    let (fs_type, source) = nf_core::volumes::mount_info(&probe)?;
+                    let lower = fs_type.to_ascii_lowercase();
+                    let is_network = matches!(
+                        lower.as_str(),
+                        "smbfs" | "afpfs" | "nfs" | "webdav" | "cifs"
+                    );
+                    let label = if is_network {
+                        format!("{lower} · {source}")
+                    } else if lower == "apfs" {
+                        "APFS".to_string()
+                    } else {
+                        fs_type
+                    };
+                    Some((label, is_network))
+                })
+                .await;
+            this.update(cx, |bar, cx| {
+                if bar.mount_cache.as_ref().is_some_and(|(p, _)| *p == path) {
+                    bar.mount_cache = Some((path, info));
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// The summary on the right, in priority order (spec 40 "Cross-feature
@@ -217,6 +260,22 @@ impl Render for StatusBar {
         } else {
             div().text_color(theme.text_muted).child(text)
         };
+        let mount_badge = self
+            .mount_cache
+            .as_ref()
+            .and_then(|(_, info)| info.as_ref())
+            .map(|(label, is_network)| {
+                let d = div()
+                    .px(px(7.))
+                    .rounded(px(8.))
+                    .text_size(px(11.))
+                    .child(label.clone());
+                if *is_network {
+                    d.bg(theme.accent.opacity(0.18)).text_color(theme.accent)
+                } else {
+                    d.bg(theme.hover).text_color(theme.text_muted)
+                }
+            });
         div()
             .flex_none()
             .h(HEIGHT)
@@ -232,6 +291,7 @@ impl Render for StatusBar {
             .text_size(px(12.))
             .text_color(theme.status_text)
             .child(shortcuts)
+            .children(mount_badge)
             .child(div().flex_1())
             .children(pill)
             .child(summary_el)

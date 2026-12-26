@@ -118,6 +118,34 @@ pub fn mount_source(path: &Path) -> Option<String> {
     Some(source.to_string_lossy().into_owned())
 }
 
+/// The filesystem type name (`f_fstypename`, e.g. `"apfs"`, `"smbfs"`) and
+/// mount source (`f_mntfromname`, e.g. `"/dev/disk3s1"`, `"//user@host/share"`)
+/// for `path`. Blocks: call it off the UI thread.
+#[cfg(target_os = "macos")]
+pub fn mount_info(path: &Path) -> Option<(String, String)> {
+    use std::ffi::{CStr, CString};
+    use std::os::unix::ffi::OsStrExt;
+    let cpath = CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: `cpath` is NUL-terminated and `buf` is a valid out-parameter.
+    let mut buf: libc::statfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statfs(cpath.as_ptr(), &mut buf) } != 0 {
+        return None;
+    }
+    // SAFETY: statfs NUL-terminates f_fstypename and f_mntfromname.
+    let fs_type = unsafe { CStr::from_ptr(buf.f_fstypename.as_ptr()) }
+        .to_string_lossy()
+        .into_owned();
+    let source = unsafe { CStr::from_ptr(buf.f_mntfromname.as_ptr()) }
+        .to_string_lossy()
+        .into_owned();
+    Some((fs_type, source))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn mount_info(_path: &Path) -> Option<(String, String)> {
+    None
+}
+
 #[cfg(not(target_os = "macos"))]
 pub fn mount_source(_path: &Path) -> Option<String> {
     None

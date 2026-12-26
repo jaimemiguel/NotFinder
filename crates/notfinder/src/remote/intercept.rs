@@ -128,7 +128,7 @@ pub fn command_kind(command: &Command) -> FileAction {
         Command::Copy => FileAction::Copy,
         Command::Cut => FileAction::Cut,
         Command::CopyFilename | Command::CopyPath | Command::CopyParentPath => FileAction::CopyPath,
-        Command::PasteInto(_) => FileAction::Paste,
+        Command::PasteInto(_) | Command::PasteTextAsNewFile(_) => FileAction::Paste,
         Command::Rename => FileAction::Rename,
         Command::Duplicate => FileAction::Duplicate,
         Command::MakeAlias => FileAction::MakeAlias,
@@ -142,7 +142,8 @@ pub fn command_kind(command: &Command) -> FileAction {
         Command::RevealInFinder
         | Command::OpenGhosttyInFolder
         | Command::OpenTerminalInFolder
-        | Command::OpenInVSCode => FileAction::RevealInFinder,
+        | Command::OpenInVSCode
+        | Command::CompareSelected => FileAction::RevealInFinder,
         Command::Tag(_) | Command::NewTag | Command::EditTags { .. } => FileAction::Tag,
         Command::MoveToTrash => FileAction::MoveToTrash,
         Command::DeleteImmediately => FileAction::DeleteImmediately,

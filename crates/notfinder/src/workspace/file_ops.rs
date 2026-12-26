@@ -464,6 +464,98 @@ impl Workspace {
         );
     }
 
+    fn compare_selected(&mut self, targets: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if targets.len() != 2 {
+            return;
+        }
+        let (a, b) = (targets[0].clone(), targets[1].clone());
+        let bcomp = super::file_ops_menu::beyond_compare_bin();
+        let (cmd, args, label): (PathBuf, Vec<std::ffi::OsString>, &'static str) =
+            if let Some(bin) = bcomp {
+                (bin, vec![a.into(), b.into()], "Beyond Compare")
+            } else {
+                let code = PathBuf::from(
+                    "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+                );
+                let code_bin = if code.is_file() {
+                    code
+                } else {
+                    PathBuf::from("code")
+                };
+                (
+                    code_bin,
+                    vec!["--diff".into(), a.into(), b.into()],
+                    "VS Code",
+                )
+            };
+        cx.spawn(async move |_, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { std::process::Command::new(&cmd).args(&args).spawn() })
+                .await;
+            if let Err(e) = result {
+                cx.update(|cx| {
+                    crate::notices::show_error(cx, format!("Couldn't open {label}: {e}"))
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    fn paste_text_as_new_file(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        let Some(text) = nf_macos::pasteboard::read_text() else {
+            crate::notices::show(cx, "Clipboard has no text");
+            return;
+        };
+        let ws = cx.entity().downgrade();
+        cx.spawn(async move |_, cx| {
+            let created = cx
+                .background_executor()
+                .spawn(async move {
+                    use std::io::Write;
+                    for name in nf_core::ops::naming::candidates("Pasted text.txt", false) {
+                        let candidate = folder.join(&name);
+                        match std::fs::OpenOptions::new()
+                            .write(true)
+                            .create_new(true)
+                            .open(&candidate)
+                        {
+                            Ok(mut file) => {
+                                file.write_all(text.as_bytes())?;
+                                return Ok::<PathBuf, std::io::Error>(candidate);
+                            }
+                            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                            Err(e) => return Err(e),
+                        }
+                    }
+                    Err(std::io::Error::new(
+                        std::io::ErrorKind::AlreadyExists,
+                        "couldn't pick a free filename",
+                    ))
+                })
+                .await;
+            cx.update(|cx| match created {
+                Ok(path) => {
+                    let name = nf_core::entry::display_name(&path);
+                    crate::notices::show(cx, format!("Created “{name}”"));
+                    ws.update(cx, |ws, cx| {
+                        ws.refresh_panes(cx);
+                        ws.select_in_panes(std::slice::from_ref(&path), cx);
+                        ws.with_active_listing(cx, |l, cx| l.start_rename_path(&path, cx));
+                    })
+                    .ok();
+                }
+                Err(e) => crate::notices::show_error(
+                    cx,
+                    format!("Couldn't create file: {}", nf_core::ops::sys::reason(&e)),
+                ),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn copy_paths(&mut self, targets: Vec<PathBuf>, cx: &mut Context<Self>) {
         if targets.is_empty() {
             return;
@@ -626,6 +718,8 @@ impl Workspace {
             Command::CopyPath => self.copy_paths(targets, cx),
             Command::CopyParentPath => self.copy_parent_paths(targets, cx),
             Command::PasteInto(folder) => self.paste(Some(folder), false, window, cx),
+            Command::PasteTextAsNewFile(folder) => self.paste_text_as_new_file(folder, cx),
+            Command::CompareSelected => self.compare_selected(targets, cx),
             Command::Rename => {
                 if let Some(path) = targets.first().cloned() {
                     self.with_active_listing(cx, |l, cx| l.start_rename_path(&path, cx));
