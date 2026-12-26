@@ -72,6 +72,7 @@ pub enum Command {
     Copy,
     /// Like Copy; the next paste moves the items (out of the Trash).
     Cut,
+    CopyFilename,
     CopyPath,
     /// Paste the pasteboard files into this folder.
     PasteInto(PathBuf),
@@ -86,6 +87,8 @@ pub enum Command {
     CopyToOtherPane,
     MoveToOtherPane,
     RevealInFinder,
+    OpenGhosttyInFolder,
+    OpenTerminalInFolder,
     /// Add or remove Finder tags.
     Tag(TagChange),
     /// Ask for a name and a colour, then add that tag.

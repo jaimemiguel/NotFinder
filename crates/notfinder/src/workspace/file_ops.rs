@@ -332,6 +332,70 @@ impl Workspace {
         crate::notices::show(cx, messages::clipboard_notice(cut, n));
     }
 
+    fn copy_filenames(&mut self, targets: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if targets.is_empty() {
+            return;
+        }
+        let text: Vec<String> = targets
+            .iter()
+            .map(|p| nf_core::entry::display_name(p))
+            .collect();
+        nf_macos::pasteboard::write_text(&text.join("\n"));
+        let msg = if targets.len() == 1 {
+            "Filename copied".to_string()
+        } else {
+            format!("{} filenames copied", targets.len())
+        };
+        crate::notices::show(cx, msg);
+    }
+
+    fn open_in_terminal_app(
+        &mut self,
+        targets: Vec<PathBuf>,
+        app: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(target) = targets.into_iter().next() else {
+            return;
+        };
+        let folder = if target.is_dir() {
+            target
+        } else {
+            target
+                .parent()
+                .map(std::path::Path::to_path_buf)
+                .unwrap_or(target)
+        };
+        cx.spawn(async move |_, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    std::process::Command::new("/usr/bin/open")
+                        .arg("-a")
+                        .arg(app)
+                        .arg(&folder)
+                        .output()
+                })
+                .await;
+            if let Ok(output) = result {
+                if !output.status.success() {
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    let detail = stderr.trim();
+                    let msg = if detail.is_empty() {
+                        format!("Couldn't open {app}")
+                    } else {
+                        format!("Couldn't open {app}: {detail}")
+                    };
+                    cx.update(|cx| crate::notices::show_error(cx, msg)).ok();
+                }
+            } else if let Err(e) = result {
+                cx.update(|cx| crate::notices::show_error(cx, format!("Couldn't open {app}: {e}")))
+                    .ok();
+            }
+        })
+        .detach();
+    }
+
     fn copy_paths(&mut self, targets: Vec<PathBuf>, cx: &mut Context<Self>) {
         if targets.is_empty() {
             return;
@@ -490,6 +554,7 @@ impl Workspace {
             }
             Command::Copy => self.put_on_pasteboard(targets, false, cx),
             Command::Cut => self.put_on_pasteboard(targets, true, cx),
+            Command::CopyFilename => self.copy_filenames(targets, cx),
             Command::CopyPath => self.copy_paths(targets, cx),
             Command::PasteInto(folder) => self.paste(Some(folder), false, window, cx),
             Command::Rename => {
@@ -531,6 +596,8 @@ impl Workspace {
                 }
             }
             Command::RevealInFinder => reveal(targets, cx),
+            Command::OpenGhosttyInFolder => self.open_in_terminal_app(targets, "Ghostty", cx),
+            Command::OpenTerminalInFolder => self.open_in_terminal_app(targets, "Terminal", cx),
             Command::Tag(change) => self.change_tags(targets, change, cx),
             Command::NewTag => self.show_new_tag(targets, window, cx),
             Command::EditTags { at } => self.edit_tags(targets, at, window, cx),

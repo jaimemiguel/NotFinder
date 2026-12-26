@@ -211,6 +211,11 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
         Command::Cut,
     ));
     out.push(item(
+        n_items(n, "Copy Filename", "Copy Filenames"),
+        facts,
+        Command::CopyFilename,
+    ));
+    out.push(item(
         n_items(n, "Copy Path", "Copy Paths"),
         facts,
         Command::CopyPath,
@@ -286,6 +291,16 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
     }
     if single {
         out.push(item("Reveal in Finder", facts, Command::RevealInFinder));
+        out.push(item(
+            "Open Ghostty In Folder",
+            facts,
+            Command::OpenGhosttyInFolder,
+        ));
+        out.push(item(
+            "Open Terminal in Folder",
+            facts,
+            Command::OpenTerminalInFolder,
+        ));
         out.extend(extras.sidebar);
     }
     out.push(MenuEntry::Separator);
@@ -348,6 +363,22 @@ pub fn background_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> 
         out.push(MenuEntry::Separator);
     }
     out.extend(new_items(facts));
+    if let Some(folder) = &facts.folder {
+        out.push(MenuEntry::Separator);
+        for (label, cmd) in [
+            ("Open Ghostty In Folder", Command::OpenGhosttyInFolder),
+            ("Open Terminal in Folder", Command::OpenTerminalInFolder),
+        ] {
+            out.push(MenuEntry::Item(MenuItem::new(
+                label,
+                FileCommand {
+                    command: cmd,
+                    targets: vec![folder.clone()],
+                    anchor: Some(facts.anchor),
+                },
+            )));
+        }
+    }
     if !extras.search.is_empty() {
         out.push(MenuEntry::Separator);
         out.extend(extras.search);
@@ -587,6 +618,7 @@ pub(super) mod tests {
                 "—",
                 "Copy",
                 "Cut",
+                "Copy Filename",
                 "Copy Path",
                 "—",
                 "Rename",
@@ -597,6 +629,8 @@ pub(super) mod tests {
                 "Share…",
                 "Get Info",
                 "Reveal in Finder",
+                "Open Ghostty In Folder",
+                "Open Terminal in Folder",
                 "—",
                 "Tags ›",
                 "—",
@@ -660,6 +694,7 @@ pub(super) mod tests {
             "Quick Look 3 Items",
             "Copy 3 Items",
             "Cut 3 Items",
+            "Copy Filenames",
             "Copy Paths",
             "Duplicate 3 Items",
             "Make 3 Symlinks in Other Pane",
@@ -743,22 +778,52 @@ pub(super) mod tests {
         let mut f = facts(&[]);
         assert_eq!(
             labels(&background_menu(&f, MenuExtras::default())),
-            ["New Folder", "New File"]
+            [
+                "New Folder",
+                "New File",
+                "—",
+                "Open Ghostty In Folder",
+                "Open Terminal in Folder",
+            ]
         );
         f.pasteboard_files = 2;
         assert_eq!(
             labels(&background_menu(&f, MenuExtras::default())),
-            ["Paste 2 Items", "—", "New Folder", "New File"]
+            [
+                "Paste 2 Items",
+                "—",
+                "New Folder",
+                "New File",
+                "—",
+                "Open Ghostty In Folder",
+                "Open Terminal in Folder",
+            ]
         );
         f.pasteboard_is_cut = true;
         assert_eq!(
             labels(&background_menu(&f, MenuExtras::default())),
-            ["Move 2 Items Here", "—", "New Folder", "New File"]
+            [
+                "Move 2 Items Here",
+                "—",
+                "New Folder",
+                "New File",
+                "—",
+                "Open Ghostty In Folder",
+                "Open Terminal in Folder",
+            ]
         );
         f.pasteboard_files = 1;
         assert_eq!(
             labels(&background_menu(&f, MenuExtras::default())),
-            ["Move 1 Item Here", "—", "New Folder", "New File"]
+            [
+                "Move 1 Item Here",
+                "—",
+                "New Folder",
+                "New File",
+                "—",
+                "Open Ghostty In Folder",
+                "Open Terminal in Folder",
+            ]
         );
     }
 
