@@ -396,6 +396,69 @@ impl Workspace {
         .detach();
     }
 
+    fn copy_parent_paths(&mut self, targets: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if targets.is_empty() {
+            return;
+        }
+        let mut seen = Vec::new();
+        for p in &targets {
+            if let Some(parent) = p.parent() {
+                let s = parent.display().to_string();
+                if !seen.contains(&s) {
+                    seen.push(s);
+                }
+            }
+        }
+        if seen.is_empty() {
+            return;
+        }
+        nf_macos::pasteboard::write_text(&seen.join("\n"));
+        let msg = if seen.len() == 1 {
+            "Parent folder path copied".to_string()
+        } else {
+            format!("{} parent folder paths copied", seen.len())
+        };
+        crate::notices::show(cx, msg);
+    }
+
+    fn pick_and_transfer(
+        &mut self,
+        targets: Vec<PathBuf>,
+        mode: Mode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if targets.is_empty() {
+            return;
+        }
+        let start = targets
+            .first()
+            .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+            .or_else(|| self.target_folder(cx))
+            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+            .unwrap_or_else(|| PathBuf::from("/"));
+        let title = match mode {
+            Mode::Copy => "Copy to…",
+            Mode::Move => "Move to…",
+        };
+        let ws = cx.entity().downgrade();
+        let picker = cx.new(|cx| {
+            crate::dialogs::folder_picker::FolderPicker::new(
+                title,
+                crate::dialogs::folder_picker::Pick::Folder,
+                start,
+                move |dest, window, cx| {
+                    ws.update(cx, |ws, cx| {
+                        ws.transfer_into(vec![(mode, targets.clone())], dest, window, cx);
+                    })
+                    .ok();
+                },
+                cx,
+            )
+        });
+        crate::dialogs::folder_picker::show(picker, window, cx);
+    }
+
     fn copy_paths(&mut self, targets: Vec<PathBuf>, cx: &mut Context<Self>) {
         if targets.is_empty() {
             return;
@@ -556,6 +619,7 @@ impl Workspace {
             Command::Cut => self.put_on_pasteboard(targets, true, cx),
             Command::CopyFilename => self.copy_filenames(targets, cx),
             Command::CopyPath => self.copy_paths(targets, cx),
+            Command::CopyParentPath => self.copy_parent_paths(targets, cx),
             Command::PasteInto(folder) => self.paste(Some(folder), false, window, cx),
             Command::Rename => {
                 if let Some(path) = targets.first().cloned() {
@@ -595,9 +659,12 @@ impl Workspace {
                     self.transfer_into(vec![(mode, targets)], folder, window, cx);
                 }
             }
+            Command::CopyToFolder => self.pick_and_transfer(targets, Mode::Copy, window, cx),
+            Command::MoveToFolder => self.pick_and_transfer(targets, Mode::Move, window, cx),
             Command::RevealInFinder => reveal(targets, cx),
             Command::OpenGhosttyInFolder => self.open_in_terminal_app(targets, "Ghostty", cx),
             Command::OpenTerminalInFolder => self.open_in_terminal_app(targets, "Terminal", cx),
+            Command::OpenInVSCode => self.open_in_terminal_app(targets, "Visual Studio Code", cx),
             Command::Tag(change) => self.change_tags(targets, change, cx),
             Command::NewTag => self.show_new_tag(targets, window, cx),
             Command::EditTags { at } => self.edit_tags(targets, at, window, cx),

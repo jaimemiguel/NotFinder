@@ -220,6 +220,11 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
         facts,
         Command::CopyPath,
     ));
+    out.push(item(
+        n_items(n, "Copy Parent Folder Path", "Copy Parent Folder Paths"),
+        facts,
+        Command::CopyParentPath,
+    ));
     if single && facts.single_folder && facts.pasteboard_files > 0 {
         let (one, many) = if facts.pasteboard_is_cut {
             ("Move 1 Item Into Folder", "Move {n} Items Into Folder")
@@ -289,18 +294,25 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
             Command::MoveToOtherPane,
         ));
     }
+    out.push(item("Copy to…", facts, Command::CopyToFolder));
+    out.push(item("Move to…", facts, Command::MoveToFolder));
     if single {
         out.push(item("Reveal in Finder", facts, Command::RevealInFinder));
-        out.push(item(
-            "Open Ghostty In Folder",
-            facts,
-            Command::OpenGhosttyInFolder,
-        ));
+        if has_ghostty() {
+            out.push(item(
+                "Open Ghostty In Folder",
+                facts,
+                Command::OpenGhosttyInFolder,
+            ));
+        }
         out.push(item(
             "Open Terminal in Folder",
             facts,
             Command::OpenTerminalInFolder,
         ));
+        if has_vscode() {
+            out.push(item("Open in VS Code", facts, Command::OpenInVSCode));
+        }
         out.extend(extras.sidebar);
     }
     out.push(MenuEntry::Separator);
@@ -341,6 +353,27 @@ fn new_items(facts: &MenuFacts) -> [MenuEntry; 2] {
     }
 }
 
+/// Fast cached check for optional macOS apps (sub-millisecond filesystem
+/// check, zero LaunchServices call).
+fn app_installed(bundle_name: &str) -> bool {
+    if PathBuf::from("/Applications").join(bundle_name).is_dir() {
+        return true;
+    }
+    std::env::var_os("HOME")
+        .map(|h| PathBuf::from(h).join("Applications").join(bundle_name))
+        .is_some_and(|p| p.is_dir())
+}
+
+fn has_ghostty() -> bool {
+    static PRESENT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PRESENT.get_or_init(|| app_installed("Ghostty.app"))
+}
+
+fn has_vscode() -> bool {
+    static PRESENT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PRESENT.get_or_init(|| app_installed("Visual Studio Code.app"))
+}
+
 /// The background menu (spec 21 "Background menu on a local tab").
 pub fn background_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
     let mut out = Vec::new();
@@ -365,10 +398,15 @@ pub fn background_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> 
     out.extend(new_items(facts));
     if let Some(folder) = &facts.folder {
         out.push(MenuEntry::Separator);
-        for (label, cmd) in [
-            ("Open Ghostty In Folder", Command::OpenGhosttyInFolder),
-            ("Open Terminal in Folder", Command::OpenTerminalInFolder),
-        ] {
+        let mut apps: Vec<(&str, Command)> = Vec::new();
+        if has_ghostty() {
+            apps.push(("Open Ghostty In Folder", Command::OpenGhosttyInFolder));
+        }
+        apps.push(("Open Terminal in Folder", Command::OpenTerminalInFolder));
+        if has_vscode() {
+            apps.push(("Open in VS Code", Command::OpenInVSCode));
+        }
+        for (label, cmd) in apps {
             out.push(MenuEntry::Item(MenuItem::new(
                 label,
                 FileCommand {
@@ -609,37 +647,45 @@ pub(super) mod tests {
     #[test]
     fn single_item_menu() {
         let l = labels(&item_menu(&facts(&["/d/a.txt"]), MenuExtras::default()));
-        assert_eq!(
-            l,
-            [
-                "Open",
-                "Open With ›",
-                "Quick Look",
-                "—",
-                "Copy",
-                "Cut",
-                "Copy Filename",
-                "Copy Path",
-                "—",
-                "Rename",
-                "Duplicate",
-                "Make Alias",
-                "Make Symlink",
-                "Compress",
-                "Share…",
-                "Get Info",
-                "Reveal in Finder",
-                "Open Ghostty In Folder",
-                "Open Terminal in Folder",
-                "—",
-                "Tags ›",
-                "—",
-                "Move to Trash",
-                "—",
-                "New Folder",
-                "New File"
-            ]
-        );
+        let mut expected = vec![
+            "Open",
+            "Open With ›",
+            "Quick Look",
+            "—",
+            "Copy",
+            "Cut",
+            "Copy Filename",
+            "Copy Path",
+            "Copy Parent Folder Path",
+            "—",
+            "Rename",
+            "Duplicate",
+            "Make Alias",
+            "Make Symlink",
+            "Compress",
+            "Share…",
+            "Get Info",
+            "Copy to…",
+            "Move to…",
+            "Reveal in Finder",
+        ];
+        if has_ghostty() {
+            expected.push("Open Ghostty In Folder");
+        }
+        expected.push("Open Terminal in Folder");
+        if has_vscode() {
+            expected.push("Open in VS Code");
+        }
+        expected.extend([
+            "—",
+            "Tags ›",
+            "—",
+            "Move to Trash",
+            "—",
+            "New Folder",
+            "New File",
+        ]);
+        assert_eq!(l, expected);
     }
 
     fn new_tab_action(
@@ -775,55 +821,44 @@ pub(super) mod tests {
 
     #[test]
     fn background_menu_offers_paste() {
+        let mut tail = vec!["—"];
+        if has_ghostty() {
+            tail.push("Open Ghostty In Folder");
+        }
+        tail.push("Open Terminal in Folder");
+        if has_vscode() {
+            tail.push("Open in VS Code");
+        }
         let mut f = facts(&[]);
+        let mut expected = vec!["New Folder", "New File"];
+        expected.extend(&tail);
         assert_eq!(
             labels(&background_menu(&f, MenuExtras::default())),
-            [
-                "New Folder",
-                "New File",
-                "—",
-                "Open Ghostty In Folder",
-                "Open Terminal in Folder",
-            ]
+            expected
         );
+
         f.pasteboard_files = 2;
+        let mut expected = vec!["Paste 2 Items", "—", "New Folder", "New File"];
+        expected.extend(&tail);
         assert_eq!(
             labels(&background_menu(&f, MenuExtras::default())),
-            [
-                "Paste 2 Items",
-                "—",
-                "New Folder",
-                "New File",
-                "—",
-                "Open Ghostty In Folder",
-                "Open Terminal in Folder",
-            ]
+            expected
         );
+
         f.pasteboard_is_cut = true;
+        let mut expected = vec!["Move 2 Items Here", "—", "New Folder", "New File"];
+        expected.extend(&tail);
         assert_eq!(
             labels(&background_menu(&f, MenuExtras::default())),
-            [
-                "Move 2 Items Here",
-                "—",
-                "New Folder",
-                "New File",
-                "—",
-                "Open Ghostty In Folder",
-                "Open Terminal in Folder",
-            ]
+            expected
         );
+
         f.pasteboard_files = 1;
+        let mut expected = vec!["Move 1 Item Here", "—", "New Folder", "New File"];
+        expected.extend(&tail);
         assert_eq!(
             labels(&background_menu(&f, MenuExtras::default())),
-            [
-                "Move 1 Item Here",
-                "—",
-                "New Folder",
-                "New File",
-                "—",
-                "Open Ghostty In Folder",
-                "Open Terminal in Folder",
-            ]
+            expected
         );
     }
 

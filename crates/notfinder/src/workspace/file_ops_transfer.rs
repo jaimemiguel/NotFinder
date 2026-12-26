@@ -228,7 +228,17 @@ impl Workspace {
             self.select_in_panes(&dests, cx);
             let flash_msg = messages::flash_label(mode, placed);
             if outcome.problems.is_empty() && !outcome.cancelled {
-                crate::notices::show(cx, flash_msg.clone());
+                let toast_msg = if placed == 1 {
+                    let name = nf_core::entry::display_name(&dests[0]);
+                    let verb = match mode {
+                        Mode::Copy => "Copied",
+                        Mode::Move => "Moved",
+                    };
+                    format!("{verb} “{name}” — ⌘Z to undo")
+                } else {
+                    format!("{flash_msg} — ⌘Z to undo")
+                };
+                crate::notices::show(cx, toast_msg);
             }
             crate::status_bar::flash(cx, flash_msg, crate::status_bar::FLASH_DURATION);
         }

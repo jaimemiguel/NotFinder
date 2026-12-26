@@ -149,6 +149,7 @@ impl Workspace {
                 let mut record = Record::new(String::new());
                 let mut names = Vec::new();
                 let mut failures: Vec<String> = Vec::new();
+                let mut unsupported: Vec<PathBuf> = Vec::new();
                 for (path, result) in results {
                     let name = nf_core::entry::display_name(&path);
                     match result {
@@ -159,9 +160,12 @@ impl Workspace {
                                 in_trash,
                             });
                         }
-                        Err(e) if e.kind() == std::io::ErrorKind::Unsupported => failures.push(format!(
-                            "“{name}” can't be moved to the Trash on this volume; use Delete Immediately instead"
-                        )),
+                        Err(e) if e.kind() == std::io::ErrorKind::Unsupported => {
+                            unsupported.push(path);
+                            failures.push(format!(
+                                "“{name}” can't be moved to the Trash on this volume; use Delete Immediately instead"
+                            ));
+                        }
                         Err(e) => failures.push(format!("“{name}”: {}", sys::reason_at(&e, &path))),
                     }
                 }
@@ -183,14 +187,55 @@ impl Workspace {
                 }
                 if !failures.is_empty() {
                     let first = failures[0].clone();
-                    crate::notices::show_error(
-                        cx,
-                        format!(
-                            "Couldn't move {} to the Trash: {}",
-                            items(failures.len()),
-                            nf_core::ops::undo::with_more(first, failures.len())
-                        ),
+                    let msg = format!(
+                        "Couldn't move {} to the Trash: {}",
+                        items(failures.len()),
+                        nf_core::ops::undo::with_more(first, failures.len())
                     );
+                    if !unsupported.is_empty() {
+                        let ws_btn = ws.clone();
+                        let targets = unsupported;
+                        let count = targets.len();
+                        let title = if count == 1 {
+                            format!(
+                                "Delete “{}” immediately?",
+                                nf_core::entry::display_name(&targets[0])
+                            )
+                        } else {
+                            format!("Delete {count} items immediately?")
+                        };
+                        let hint = if count == 1 {
+                            "This skips the Trash and cannot be undone.".to_string()
+                        } else {
+                            format!("All {count} items will skip the Trash and cannot be undone.")
+                        };
+                        crate::notices::show_error_with_action(
+                            cx,
+                            msg,
+                            "Delete Immediately…",
+                            std::rc::Rc::new(move |window, cx| {
+                                let targets = targets.clone();
+                                let title = title.clone();
+                                let hint = hint.clone();
+                                ws_btn
+                                    .update(cx, |ws, cx| {
+                                        ws.ask_and_delete(
+                                            title,
+                                            hint,
+                                            "Delete Immediately",
+                                            format!("Deleting {}", items(count)),
+                                            Some("Deleted permanently"),
+                                            targets,
+                                            window,
+                                            cx,
+                                        );
+                                    })
+                                    .ok();
+                            }),
+                        );
+                    } else {
+                        crate::notices::show_error(cx, msg);
+                    }
                 }
                 if let Some(listing) = listing {
                     listing.update(cx, |l, cx| l.clear_selection_for_ops(cx));

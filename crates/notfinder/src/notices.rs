@@ -11,7 +11,7 @@
 
 use gpui::{App, SharedString};
 
-pub use crate::toasts::ToastId;
+pub use crate::toasts::{ToastAction, ToastId};
 
 /// A notice that hides itself after 6 s (paused while the pointer rests on
 /// it).
@@ -60,6 +60,20 @@ pub fn show_owned_error(cx: &mut App, message: impl Into<SharedString>) -> Optio
     let message = message.into();
     log::warn!("error toast: {message}");
     crate::toasts::with_toasts(cx, |t, cx| t.show_error(message, cx))
+}
+
+/// The error toast, with a single action button under the message.
+pub fn show_error_with_action(
+    cx: &mut App,
+    message: impl Into<SharedString>,
+    label: &'static str,
+    on_click: ToastAction,
+) -> Option<ToastId> {
+    let message = message.into();
+    log::warn!("error toast: {message}");
+    crate::toasts::with_toasts(cx, |t, cx| {
+        t.show_error_with_action(message, label, on_click, cx)
+    })
 }
 
 /// Dismiss error `id`, as its ✕ does, if it still shows.

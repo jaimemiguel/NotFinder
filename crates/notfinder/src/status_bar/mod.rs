@@ -193,12 +193,19 @@ impl Render for StatusBar {
                 });
             });
         let pill = (cut > 0).then(|| {
+            let hover_bg = theme.accent.opacity(0.32);
             div()
+                .id("cut-pill")
                 .px(px(8.))
                 .rounded(px(9.))
+                .cursor_pointer()
                 .bg(theme.accent.opacity(0.2))
+                .hover(move |s| s.bg(hover_bg))
                 .text_color(theme.text)
-                .child(text::cut_pill(cut))
+                .child(format!("{} ×", text::cut_pill(cut)))
+                .on_click(|_, _, cx| {
+                    crate::ops::ops(cx).update(cx, |ops, cx| ops.clear_cut(cx));
+                })
         });
         let summary_el = if is_flash {
             div()

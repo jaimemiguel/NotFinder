@@ -10,6 +10,8 @@
 pub mod card;
 pub mod model;
 
+use std::rc::Rc;
+
 use gpui::{
     canvas, div, prelude::*, px, App, Bounds, Context, Entity, Global, IntoElement, Pixels, Render,
     SharedString, WeakEntity, Window,
@@ -19,9 +21,13 @@ use crate::theme::ActiveTheme;
 use model::Timer;
 pub use model::ToastId;
 
+pub type ToastAction = Rc<dyn Fn(&mut Window, &mut App)>;
+pub type ErrorAction = (ToastId, &'static str, ToastAction);
+
 #[derive(Default)]
 pub struct Toasts {
     model: model::Toasts,
+    error_action: Option<ErrorAction>,
 }
 
 impl Toasts {
@@ -47,12 +53,33 @@ impl Toasts {
     }
 
     pub fn show_error(&mut self, message: SharedString, cx: &mut Context<Self>) -> ToastId {
+        self.error_action = None;
         let id = self.model.show_error(message);
         cx.notify();
         id
     }
 
+    pub fn show_error_with_action(
+        &mut self,
+        message: SharedString,
+        label: &'static str,
+        on_click: ToastAction,
+        cx: &mut Context<Self>,
+    ) -> ToastId {
+        let id = self.model.show_error(message);
+        self.error_action = Some((id, label, on_click));
+        cx.notify();
+        id
+    }
+
     pub fn dismiss_error(&mut self, id: ToastId, cx: &mut Context<Self>) {
+        if self
+            .error_action
+            .as_ref()
+            .is_some_and(|(aid, _, _)| *aid == id)
+        {
+            self.error_action = None;
+        }
         let timer = self.model.dismiss_error(id);
         self.start(timer, cx);
     }
@@ -63,6 +90,7 @@ impl Toasts {
     }
 
     pub fn close_error(&mut self, cx: &mut Context<Self>) {
+        self.error_action = None;
         let timer = self.model.close_error();
         self.start(timer, cx);
     }
@@ -104,6 +132,22 @@ impl Render for Toasts {
         let error = self.model.error().cloned().map(|error| {
             let close = card::close("error-toast-close", &theme)
                 .on_click(cx.listener(|this, _, _, cx| this.close_error(cx)));
+            let action_btn = self
+                .error_action
+                .as_ref()
+                .filter(|(aid, _, _)| *aid == error.id)
+                .map(|(aid, label, callback)| {
+                    let aid = *aid;
+                    let callback = Rc::clone(callback);
+                    card::actions().child(
+                        card::action("error-toast-action", label, &theme).on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                this.dismiss_error(aid, cx);
+                                callback(window, cx);
+                            },
+                        )),
+                    )
+                });
             let body = card::card("error-toast", &theme)
                 .border_color(theme.error)
                 .on_hover(
@@ -115,7 +159,8 @@ impl Render for Toasts {
                     error.message,
                     (!expanded).then_some(card::ERROR_LINES),
                     Some(close.into_any_element()),
-                ));
+                ))
+                .children(action_btn);
             card::animate(body, "error-toast-anim", error.leaving)
         });
         let notice = self.model.notice().cloned().map(|notice| {

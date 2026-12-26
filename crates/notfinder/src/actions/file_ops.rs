@@ -74,6 +74,7 @@ pub enum Command {
     Cut,
     CopyFilename,
     CopyPath,
+    CopyParentPath,
     /// Paste the pasteboard files into this folder.
     PasteInto(PathBuf),
     Rename,
@@ -86,9 +87,12 @@ pub enum Command {
     BatchRename,
     CopyToOtherPane,
     MoveToOtherPane,
+    CopyToFolder,
+    MoveToFolder,
     RevealInFinder,
     OpenGhosttyInFolder,
     OpenTerminalInFolder,
+    OpenInVSCode,
     /// Add or remove Finder tags.
     Tag(TagChange),
     /// Ask for a name and a colour, then add that tag.

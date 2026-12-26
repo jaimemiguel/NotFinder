@@ -127,7 +127,7 @@ pub fn command_kind(command: &Command) -> FileAction {
         Command::OpenWith(_) => FileAction::OpenWith,
         Command::Copy => FileAction::Copy,
         Command::Cut => FileAction::Cut,
-        Command::CopyFilename | Command::CopyPath => FileAction::CopyPath,
+        Command::CopyFilename | Command::CopyPath | Command::CopyParentPath => FileAction::CopyPath,
         Command::PasteInto(_) => FileAction::Paste,
         Command::Rename => FileAction::Rename,
         Command::Duplicate => FileAction::Duplicate,
@@ -137,11 +137,12 @@ pub fn command_kind(command: &Command) -> FileAction {
         Command::ExtractHere => FileAction::Extract,
         Command::Share => FileAction::Share,
         Command::BatchRename => FileAction::BatchRename,
-        Command::CopyToOtherPane => FileAction::CopyToOtherPane,
-        Command::MoveToOtherPane => FileAction::MoveToOtherPane,
-        Command::RevealInFinder | Command::OpenGhosttyInFolder | Command::OpenTerminalInFolder => {
-            FileAction::RevealInFinder
-        }
+        Command::CopyToOtherPane | Command::CopyToFolder => FileAction::CopyToOtherPane,
+        Command::MoveToOtherPane | Command::MoveToFolder => FileAction::MoveToOtherPane,
+        Command::RevealInFinder
+        | Command::OpenGhosttyInFolder
+        | Command::OpenTerminalInFolder
+        | Command::OpenInVSCode => FileAction::RevealInFinder,
         Command::Tag(_) | Command::NewTag | Command::EditTags { .. } => FileAction::Tag,
         Command::MoveToTrash => FileAction::MoveToTrash,
         Command::DeleteImmediately => FileAction::DeleteImmediately,

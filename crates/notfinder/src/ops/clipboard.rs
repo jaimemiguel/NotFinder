@@ -64,6 +64,16 @@ impl Ops {
             .filter(|cut| cut.change_count == nf_macos::pasteboard::change_count())
     }
 
+    /// Cancel any pending cut without pasting it.
+    pub fn clear_cut(&mut self, cx: &mut Context<Self>) {
+        if self.cut.take().is_some() {
+            self.cut_watch = None;
+            crate::status_bar::set_cut_count(cx, 0);
+            crate::notices::show(cx, "Cut cancelled");
+            cx.notify();
+        }
+    }
+
     /// Whether `sources` match the pending cut without consuming it (for
     /// labelling the context menu "Move Here" instead of "Paste").
     pub fn is_cut_for(&self, sources: &[PathBuf], change_count: isize) -> bool {
