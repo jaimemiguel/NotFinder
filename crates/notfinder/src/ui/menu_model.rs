@@ -34,6 +34,8 @@ pub struct MenuItem {
     pub checked: bool,
     /// Drawn in the theme's danger colour (Delete Immediately, Eject).
     pub destructive: bool,
+    /// Drawn in the theme's accent colour (local custom menu entries).
+    pub accent: bool,
     /// Optional small icon glyph drawn before the label.
     pub icon: Option<SharedString>,
     /// A right-aligned dim hint for a fixed key ("↩", "⌫"). Without one,
@@ -60,6 +62,7 @@ impl MenuItem {
             enabled: true,
             checked: false,
             destructive: false,
+            accent: false,
             icon: None,
             hint: None,
             dot: None,
@@ -78,6 +81,11 @@ impl MenuItem {
 
     pub fn destructive(mut self) -> Self {
         self.destructive = true;
+        self
+    }
+
+    pub fn accent(mut self) -> Self {
+        self.accent = true;
         self
     }
 

@@ -96,6 +96,10 @@ pub(super) fn item(
     MenuEntry::Item(MenuItem::new(label, command(facts, cmd)))
 }
 
+fn local_item(label: impl Into<gpui::SharedString>, facts: &MenuFacts, cmd: Command) -> MenuEntry {
+    MenuEntry::Item(MenuItem::new(label, command(facts, cmd)).accent())
+}
+
 pub(super) fn folder_label(path: &std::path::Path) -> String {
     nf_core::entry::display_name(path)
 }
@@ -205,12 +209,12 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
         facts,
         Command::Copy,
     ));
-    out.push(item(
+    out.push(local_item(
         n_items(n, "Cut", "Cut {n} Items"),
         facts,
         Command::Cut,
     ));
-    out.push(item(
+    out.push(local_item(
         n_items(n, "Copy Filename", "Copy Filenames"),
         facts,
         Command::CopyFilename,
@@ -220,7 +224,7 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
         facts,
         Command::CopyPath,
     ));
-    out.push(item(
+    out.push(local_item(
         n_items(n, "Copy Parent Folder Path", "Copy Parent Folder Paths"),
         facts,
         Command::CopyParentPath,
@@ -231,11 +235,13 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
         } else {
             ("Paste 1 Item Into Folder", "Paste {n} Items Into Folder")
         };
-        out.push(item(
-            n_items(facts.pasteboard_files, one, many),
-            facts,
-            Command::PasteInto(facts.targets[0].clone()),
-        ));
+        let label = n_items(facts.pasteboard_files, one, many);
+        let cmd = Command::PasteInto(facts.targets[0].clone());
+        out.push(if facts.pasteboard_is_cut {
+            local_item(label, facts, cmd)
+        } else {
+            item(label, facts, cmd)
+        });
     }
     out.push(MenuEntry::Separator);
 
@@ -294,24 +300,24 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
             Command::MoveToOtherPane,
         ));
     }
-    out.push(item("Copy to…", facts, Command::CopyToFolder));
-    out.push(item("Move to…", facts, Command::MoveToFolder));
+    out.push(local_item("Copy to…", facts, Command::CopyToFolder));
+    out.push(local_item("Move to…", facts, Command::MoveToFolder));
     if single {
         out.push(item("Reveal in Finder", facts, Command::RevealInFinder));
         if has_ghostty() {
-            out.push(item(
+            out.push(local_item(
                 "Open Ghostty In Folder",
                 facts,
                 Command::OpenGhosttyInFolder,
             ));
         }
-        out.push(item(
+        out.push(local_item(
             "Open Terminal in Folder",
             facts,
             Command::OpenTerminalInFolder,
         ));
         if has_vscode() {
-            out.push(item("Open in VS Code", facts, Command::OpenInVSCode));
+            out.push(local_item("Open in VS Code", facts, Command::OpenInVSCode));
         }
         out.extend(extras.sidebar);
     }
@@ -385,8 +391,14 @@ pub fn background_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> 
         };
         let label = n_items(facts.pasteboard_files, one, many);
         out.push(match &facts.folder {
+            Some(folder) if facts.pasteboard_is_cut => {
+                local_item(label, facts, Command::PasteInto(folder.clone()))
+            }
             Some(folder) => item(label, facts, Command::PasteInto(folder.clone())),
             // Search results: ⌘V's command, refused with its notice.
+            None if facts.pasteboard_is_cut => {
+                MenuEntry::Item(MenuItem::new(label, fa::PasteFiles).accent())
+            }
             None => MenuEntry::item(label, fa::PasteFiles),
         });
         out.push(MenuEntry::Separator);
@@ -407,14 +419,17 @@ pub fn background_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> 
             apps.push(("Open in VS Code", Command::OpenInVSCode));
         }
         for (label, cmd) in apps {
-            out.push(MenuEntry::Item(MenuItem::new(
-                label,
-                FileCommand {
-                    command: cmd,
-                    targets: vec![folder.clone()],
-                    anchor: Some(facts.anchor),
-                },
-            )));
+            out.push(MenuEntry::Item(
+                MenuItem::new(
+                    label,
+                    FileCommand {
+                        command: cmd,
+                        targets: vec![folder.clone()],
+                        anchor: Some(facts.anchor),
+                    },
+                )
+                .accent(),
+            ));
         }
     }
     if !extras.search.is_empty() {

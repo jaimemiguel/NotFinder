@@ -468,33 +468,38 @@ impl ContextMenu {
                 .child(label.clone())
                 .into_any_element(),
             MenuEntry::Item(_) | MenuEntry::Submenu { .. } => {
-                let (label, enabled, checked, destructive, dot, icon, trailing) = match entry {
-                    MenuEntry::Item(item) => (
-                        item.label.clone(),
-                        item.enabled,
-                        item.checked,
-                        item.destructive,
-                        item.dot,
-                        item.icon.clone(),
-                        hint_for(item, window),
-                    ),
-                    MenuEntry::Submenu { label, .. } => (
-                        label.clone(),
-                        true,
-                        false,
-                        false,
-                        None,
-                        None,
-                        Some("›".into()),
-                    ),
-                    _ => unreachable!(),
-                };
+                let (label, enabled, checked, destructive, accent, dot, icon, trailing) =
+                    match entry {
+                        MenuEntry::Item(item) => (
+                            item.label.clone(),
+                            item.enabled,
+                            item.checked,
+                            item.destructive,
+                            item.accent,
+                            item.dot,
+                            item.icon.clone(),
+                            hint_for(item, window),
+                        ),
+                        MenuEntry::Submenu { label, .. } => (
+                            label.clone(),
+                            true,
+                            false,
+                            false,
+                            false,
+                            None,
+                            None,
+                            Some("›".into()),
+                        ),
+                        _ => unreachable!(),
+                    };
                 let text_color = if !enabled {
                     look.dim
                 } else if highlighted {
                     look.on_accent
                 } else if destructive {
                     look.destructive
+                } else if accent {
+                    look.accent
                 } else {
                     look.text
                 };

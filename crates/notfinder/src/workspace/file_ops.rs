@@ -456,7 +456,12 @@ impl Workspace {
                 cx,
             )
         });
-        crate::dialogs::folder_picker::show(picker, window, cx);
+        self.show_overlay(
+            picker,
+            crate::workspace::overlays::Placement::Modal,
+            window,
+            cx,
+        );
     }
 
     fn copy_paths(&mut self, targets: Vec<PathBuf>, cx: &mut Context<Self>) {
