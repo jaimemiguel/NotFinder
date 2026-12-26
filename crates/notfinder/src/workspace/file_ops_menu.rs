@@ -361,6 +361,15 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
 
     // Group 7: always last.
     out.extend(new_items(facts));
+    if facts.pasteboard_files == 0 && facts.pasteboard_has_text {
+        if let Some(folder) = &facts.folder {
+            out.push(local_item(
+                "Paste Text as New File",
+                facts,
+                Command::PasteTextAsNewFile(folder.clone()),
+            ));
+        }
+    }
     out
 }
 
@@ -963,5 +972,16 @@ pub(super) mod tests {
         f.pasteboard_is_cut = true;
         assert!(labels(&item_menu(&f, MenuExtras::default()))
             .contains(&"Move 1 Item Into Folder".to_string()));
+    }
+
+    #[test]
+    fn item_menu_offers_paste_text_as_new_file() {
+        let mut f = facts(&["/d/a.txt"]);
+        f.pasteboard_has_text = true;
+        assert!(labels(&item_menu(&f, MenuExtras::default()))
+            .contains(&"Paste Text as New File".to_string()));
+        f.pasteboard_files = 1;
+        assert!(!labels(&item_menu(&f, MenuExtras::default()))
+            .contains(&"Paste Text as New File".to_string()));
     }
 }
