@@ -323,8 +323,53 @@ impl Listing {
         let muted = text_override.unwrap_or(theme.text_muted);
         let name: SharedString = entry.name.clone().into();
         let behind = shade.background.unwrap_or(theme.background);
+        let link_badge = if entry.is_broken_symlink {
+            Some((
+                div()
+                    .flex_none()
+                    .px(px(5.0))
+                    .py(px(1.0))
+                    .rounded(px(3.0))
+                    .bg(theme.error.opacity(0.16))
+                    .text_color(theme.error)
+                    .text_size(px(10.0))
+                    .line_height(px(12.0))
+                    .child("Broken link")
+                    .into_any_element(),
+                62.0,
+            ))
+        } else if entry.is_symlink {
+            Some((
+                div()
+                    .flex_none()
+                    .text_color(muted)
+                    .text_size(px(11.0))
+                    .line_height(px(12.0))
+                    .child("↗")
+                    .into_any_element(),
+                14.0,
+            ))
+        } else {
+            None
+        };
         let dots = super::tag_dots::render(entry, selected, behind, theme)
             .map(|dots| (dots, super::tag_dots::room(entry)));
+        let trailing = match (link_badge, dots) {
+            (Some((b, bw)), Some((d, dw))) => Some((
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(super::tag_dots::GAP))
+                    .child(b)
+                    .child(d)
+                    .into_any_element(),
+                bw + super::tag_dots::GAP + dw,
+            )),
+            (Some(b), None) => Some(b),
+            (None, Some(d)) => Some(d),
+            (None, None) => None,
+        };
         let size_text = match total {
             Some(total) => nf_core::format::format_size(total).into(),
             None => Column::Size.text(entry),
@@ -349,7 +394,7 @@ impl Listing {
         // Inline rename replaces the name; the name cell drags and takes drops.
         let name_cell = match self.rename_field(ix, cx) {
             Some(field) => name_cell_with(icon, badge, field, fitted),
-            None => name_cell(icon, badge, name, name_color, dots, fitted, window, cx),
+            None => name_cell(icon, badge, name, name_color, trailing, fitted, window, cx),
         };
         let mut name_cell = Some(self.file_drag_name_cell(ix, name_cell, cx));
         let menu_target = self.is_menu_target(ix);

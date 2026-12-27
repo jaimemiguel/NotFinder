@@ -27,6 +27,8 @@ pub struct MenuFacts {
     pub targets: Vec<PathBuf>,
     /// The single target is a folder (not a package).
     pub single_folder: bool,
+    /// The single target is a symbolic link.
+    pub single_symlink: bool,
     /// The single target is an archive Extract Here understands.
     pub single_archive: bool,
     /// The pane's folder; `None` in a search-results tab, where paste and
@@ -271,6 +273,9 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
         facts,
         Command::Duplicate,
     ));
+    if single && facts.single_symlink {
+        out.push(item("Show Original", facts, Command::ShowOriginal));
+    }
     if single {
         out.push(item("Make Alias", facts, Command::MakeAlias));
     }
@@ -584,6 +589,7 @@ impl Workspace {
             }
         };
         let single_folder = single.as_ref().is_some_and(|e| e.is_navigable_dir());
+        let single_symlink = single.as_ref().is_some_and(|e| e.is_symlink);
         listing.update(cx, |l, cx| l.set_menu_target(menu_target, cx));
         let facts_base = MenuFacts {
             single_archive: targets.len() == 1
@@ -591,6 +597,7 @@ impl Workspace {
                     .is_some(),
             targets,
             single_folder,
+            single_symlink,
             folder,
             quick_look_key: crate::keymap::display_binding("preview.quicklook", cx),
             get_info_key: crate::keymap::display_binding("file.info", cx),
@@ -707,6 +714,7 @@ pub(super) mod tests {
         MenuFacts {
             targets: targets.iter().map(PathBuf::from).collect(),
             single_folder: false,
+            single_symlink: false,
             single_archive: false,
             folder: Some(PathBuf::from("/d")),
             quick_look_key: Some("⌘Y".into()),

@@ -17,6 +17,8 @@ pub struct Entry {
     /// True for folders, and for symlinks that point to a folder.
     pub is_dir: bool,
     pub is_symlink: bool,
+    /// True when a symlink's target does not exist.
+    pub is_broken_symlink: bool,
     /// Dot files and items with the `UF_HIDDEN` flag.
     pub is_hidden: bool,
     /// A folder that behaves like a single file (`.app`, `.rtfd`, ...).
@@ -71,6 +73,7 @@ impl Entry {
             path: PathBuf::from("/").join(name),
             is_dir,
             is_symlink: false,
+            is_broken_symlink: false,
             is_hidden: name.starts_with('.'),
             is_package: false,
             has_custom_icon: false,

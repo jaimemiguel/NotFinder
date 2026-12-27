@@ -87,6 +87,7 @@ pub enum Command {
     Duplicate,
     MakeAlias,
     MakeSymlinks,
+    ShowOriginal,
     Compress,
     ExtractHere,
     Share,

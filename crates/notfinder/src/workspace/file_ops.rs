@@ -600,6 +600,34 @@ impl Workspace {
         crate::notices::show(cx, msg);
     }
 
+    fn show_original(&mut self, targets: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let Some(link) = targets.into_iter().next() else {
+            return;
+        };
+        let raw_target = std::fs::read_link(&link).ok();
+        let resolved = match std::fs::canonicalize(&link) {
+            Ok(path) => path,
+            Err(_) => {
+                let msg = match raw_target {
+                    Some(t) => format!(
+                        "Original item is missing (link points to “{}”)",
+                        t.display()
+                    ),
+                    None => "Original item is missing".to_string(),
+                };
+                crate::notices::show_error(cx, msg);
+                return;
+            }
+        };
+        let Some(parent) = resolved.parent().map(Path::to_path_buf) else {
+            return;
+        };
+        let reveal = Some(nf_core::entry::display_name(&resolved));
+        let location = TabLocation::Local(parent);
+        self.active_tab(cx)
+            .update(cx, |tab, cx| tab.navigate(location, reveal, cx));
+    }
+
     fn copy_paths(&mut self, targets: Vec<PathBuf>, cx: &mut Context<Self>) {
         if targets.is_empty() {
             return;
@@ -778,6 +806,7 @@ impl Workspace {
                 }
             }
             Command::MakeSymlinks => self.make_symlinks(targets, cx),
+            Command::ShowOriginal => self.show_original(targets, cx),
             Command::Compress => self.compress(targets, cx),
             Command::ExtractHere => {
                 if let Some(target) = targets.into_iter().next() {

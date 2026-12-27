@@ -507,6 +507,7 @@ fn entry_for(tree: &Tree, item: Item, path: PathBuf) -> Entry {
         path,
         is_dir,
         is_symlink: false,
+        is_broken_symlink: false,
         is_package,
         has_custom_icon: false,
         size: Some(bytes),

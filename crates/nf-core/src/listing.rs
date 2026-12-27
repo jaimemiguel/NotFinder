@@ -110,10 +110,13 @@ pub fn list_names(dir: &Path) -> Result<Vec<Entry>, ListError> {
             let path = de.path();
             let file_type = de.file_type().ok();
             let is_symlink = file_type.is_some_and(|t| t.is_symlink());
-            let is_dir = if is_symlink {
-                path.is_dir()
+            let (is_dir, is_broken_symlink) = if is_symlink {
+                match fs::metadata(&path) {
+                    Ok(meta) => (meta.is_dir(), false),
+                    Err(_) => (false, true),
+                }
             } else {
-                file_type.is_some_and(|t| t.is_dir())
+                (file_type.is_some_and(|t| t.is_dir()), false)
             };
             let is_package = is_dir && crate::package::is_package_dir(&path, &name);
             Entry {
@@ -129,6 +132,7 @@ pub fn list_names(dir: &Path) -> Result<Vec<Entry>, ListError> {
                 tags: Vec::new(),
                 is_dir,
                 is_symlink,
+                is_broken_symlink,
                 is_package,
                 name,
                 path,
@@ -180,6 +184,7 @@ fn build_entry(path: PathBuf, name: String, meta: &Metadata, kinds: &KindInterne
     };
     let effective = target_meta.as_ref().unwrap_or(meta);
     let is_dir = effective.is_dir();
+    let is_broken_symlink = is_symlink && target_meta.is_none();
     let is_package = is_dir && crate::package::is_package_dir(&path, &name);
     let mode = unix_mode(effective);
     let kind = kinds.get(&name, is_dir, is_package);
@@ -195,6 +200,7 @@ fn build_entry(path: PathBuf, name: String, meta: &Metadata, kinds: &KindInterne
         mode,
         is_dir,
         is_symlink,
+        is_broken_symlink,
         is_package,
         kind,
         media: None,
@@ -284,9 +290,9 @@ mod tests {
         std::os::unix::fs::symlink(dir.path().join("missing"), dir.path().join("broken")).unwrap();
         let entries = list_dir(dir.path()).unwrap();
         let link = entries.iter().find(|e| e.name == "link").unwrap();
-        assert!(link.is_symlink && link.is_dir);
+        assert!(link.is_symlink && link.is_dir && !link.is_broken_symlink);
         let broken = entries.iter().find(|e| e.name == "broken").unwrap();
-        assert!(broken.is_symlink && !broken.is_dir);
+        assert!(broken.is_symlink && !broken.is_dir && broken.is_broken_symlink);
     }
 
     #[test]

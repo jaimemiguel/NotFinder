@@ -123,7 +123,8 @@ fn handle(
 /// The guard's view of a context-menu command.
 pub fn command_kind(command: &Command) -> FileAction {
     match command {
-        Command::Open => FileAction::Open,
+        Command::Open
+        | Command::ShowOriginal => FileAction::Open,
         Command::OpenWith(_) => FileAction::OpenWith,
         Command::Copy => FileAction::Copy,
         Command::Cut => FileAction::Cut,

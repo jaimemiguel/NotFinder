@@ -492,6 +492,7 @@ pub(super) fn entry_for(path: &Path, len: u64, modified: i64) -> Entry {
         path: path.to_path_buf(),
         is_dir: false,
         is_symlink: false,
+        is_broken_symlink: false,
         is_package: false,
         has_custom_icon: false,
         size: Some(len),
