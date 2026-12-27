@@ -75,6 +75,8 @@ pub enum Command {
     CopyFilename,
     CopyPath,
     CopyParentPath,
+    CopyShellPath,
+    CopyRelativePath(PathBuf),
     /// Paste the pasteboard files into this folder.
     PasteInto(PathBuf),
     /// Save clipboard text as a new file in this folder.

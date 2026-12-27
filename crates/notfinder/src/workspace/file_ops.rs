@@ -556,6 +556,50 @@ impl Workspace {
         .detach();
     }
 
+    fn copy_shell_paths(&mut self, targets: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if targets.is_empty() {
+            return;
+        }
+        let text: Vec<String> = targets
+            .iter()
+            .map(|p| shell_quote(&p.to_string_lossy()))
+            .collect();
+        nf_macos::pasteboard::write_text(&text.join(" "));
+        let msg = if targets.len() == 1 {
+            "Shell-escaped path copied".to_string()
+        } else {
+            format!("{} shell-escaped paths copied", targets.len())
+        };
+        crate::notices::show(cx, msg);
+    }
+
+    fn copy_relative_paths(
+        &mut self,
+        targets: Vec<PathBuf>,
+        base: &Path,
+        cx: &mut Context<Self>,
+    ) {
+        if targets.is_empty() {
+            return;
+        }
+        let text: Vec<String> = targets
+            .iter()
+            .map(|p| {
+                p.strip_prefix(base)
+                    .unwrap_or(p)
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        nf_macos::pasteboard::write_text(&text.join("\n"));
+        let msg = if targets.len() == 1 {
+            "Relative path copied".to_string()
+        } else {
+            format!("{} relative paths copied", targets.len())
+        };
+        crate::notices::show(cx, msg);
+    }
+
     fn copy_paths(&mut self, targets: Vec<PathBuf>, cx: &mut Context<Self>) {
         if targets.is_empty() {
             return;
@@ -717,6 +761,8 @@ impl Workspace {
             Command::CopyFilename => self.copy_filenames(targets, cx),
             Command::CopyPath => self.copy_paths(targets, cx),
             Command::CopyParentPath => self.copy_parent_paths(targets, cx),
+            Command::CopyShellPath => self.copy_shell_paths(targets, cx),
+            Command::CopyRelativePath(base) => self.copy_relative_paths(targets, &base, cx),
             Command::PasteInto(folder) => self.paste(Some(folder), false, window, cx),
             Command::PasteTextAsNewFile(folder) => self.paste_text_as_new_file(folder, cx),
             Command::CompareSelected => self.compare_selected(targets, cx),
@@ -823,4 +869,38 @@ impl Workspace {
 
 fn folder_display(path: &Path) -> String {
     nf_core::entry::display_name(path)
+}
+
+/// POSIX single-quote escaping for shell-safe paths.
+fn shell_quote(s: &str) -> String {
+    if !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/_-.,:@=+".contains(&b))
+    {
+        return s.to_string();
+    }
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('\'');
+    for ch in s.chars() {
+        if ch == '\'' {
+            out.push_str("'\\''");
+        } else {
+            out.push(ch);
+        }
+    }
+    out.push('\'');
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shell_quote;
+
+    #[test]
+    fn shell_quote_handles_plain_spaces_and_apostrophes() {
+        assert_eq!(shell_quote("/tmp/a.txt"), "/tmp/a.txt");
+        assert_eq!(shell_quote("/tmp/my file.txt"), "'/tmp/my file.txt'");
+        assert_eq!(shell_quote("/tmp/it's.txt"), "'/tmp/it'\\''s.txt'");
+        assert_eq!(shell_quote(""), "''");
+    }
 }

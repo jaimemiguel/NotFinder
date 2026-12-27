@@ -216,21 +216,32 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
         facts,
         Command::Cut,
     ));
-    out.push(local_item(
-        n_items(n, "Copy Filename", "Copy Filenames"),
-        facts,
-        Command::CopyFilename,
-    ));
-    out.push(item(
-        n_items(n, "Copy Path", "Copy Paths"),
-        facts,
-        Command::CopyPath,
-    ));
-    out.push(local_item(
-        n_items(n, "Copy Parent Folder Path", "Copy Parent Folder Paths"),
-        facts,
-        Command::CopyParentPath,
-    ));
+    let mut copy_as = vec![
+        item(
+            n_items(n, "Name", "Names"),
+            facts,
+            Command::CopyFilename,
+        ),
+        item(n_items(n, "Path", "Paths"), facts, Command::CopyPath),
+        item(
+            n_items(n, "Parent Folder Path", "Parent Folder Paths"),
+            facts,
+            Command::CopyParentPath,
+        ),
+        item(
+            n_items(n, "Shell-Escaped Path", "Shell-Escaped Paths"),
+            facts,
+            Command::CopyShellPath,
+        ),
+    ];
+    if let Some(folder) = &facts.folder {
+        copy_as.push(item(
+            n_items(n, "Relative Path", "Relative Paths"),
+            facts,
+            Command::CopyRelativePath(folder.clone()),
+        ));
+    }
+    out.push(MenuEntry::submenu("Copy as", copy_as));
     if single && facts.single_folder && facts.pasteboard_files > 0 {
         let (one, many) = if facts.pasteboard_is_cut {
             ("Move 1 Item Into Folder", "Move {n} Items Into Folder")

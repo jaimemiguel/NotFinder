@@ -127,7 +127,11 @@ pub fn command_kind(command: &Command) -> FileAction {
         Command::OpenWith(_) => FileAction::OpenWith,
         Command::Copy => FileAction::Copy,
         Command::Cut => FileAction::Cut,
-        Command::CopyFilename | Command::CopyPath | Command::CopyParentPath => FileAction::CopyPath,
+        Command::CopyFilename
+        | Command::CopyPath
+        | Command::CopyParentPath
+        | Command::CopyShellPath
+        | Command::CopyRelativePath(_) => FileAction::CopyPath,
         Command::PasteInto(_) | Command::PasteTextAsNewFile(_) => FileAction::Paste,
         Command::Rename => FileAction::Rename,
         Command::Duplicate => FileAction::Duplicate,
