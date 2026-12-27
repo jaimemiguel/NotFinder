@@ -86,7 +86,8 @@ fn reader(location: &TabLocation, cheap: bool) -> Option<Box<dyn FnOnce() -> Lis
         TabLocation::SearchResults(_)
         | TabLocation::Settings
         | TabLocation::DiskUsage(_)
-        | TabLocation::Duplicates(_) => None,
+        | TabLocation::Duplicates(_)
+        | TabLocation::Compare { .. } => None,
     }
 }
 

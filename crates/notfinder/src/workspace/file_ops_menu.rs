@@ -328,6 +328,13 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
     if n == 2 {
         let both_dirs = facts.targets.iter().all(|p| p.is_dir());
         let any_dir = facts.targets.iter().any(|p| p.is_dir());
+        if both_dirs {
+            out.push(local_item(
+                "Compare Folders Side by Side",
+                facts,
+                Command::CompareFoldersTab,
+            ));
+        }
         if beyond_compare_bin().is_some() {
             let label = if both_dirs {
                 "Compare Folders in Beyond Compare"
@@ -431,7 +438,7 @@ fn has_vscode() -> bool {
 }
 
 /// Fast cached path to Beyond Compare's CLI launcher (`bcomp`).
-pub(super) fn beyond_compare_bin() -> Option<PathBuf> {
+pub(crate) fn beyond_compare_bin() -> Option<PathBuf> {
     static BIN: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     BIN.get_or_init(|| {
         let bundles = ["Beyond Compare.app", "Beyond Compare 2.app"];
@@ -519,6 +526,17 @@ pub fn background_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> 
             ));
         }
         if let Some(other) = &facts.other_pane {
+            out.push(MenuEntry::Item(
+                MenuItem::new(
+                    "Compare Panes Side by Side",
+                    FileCommand {
+                        command: Command::CompareFoldersTab,
+                        targets: vec![folder.clone(), other.clone()],
+                        anchor: Some(facts.anchor),
+                    },
+                )
+                .accent(),
+            ));
             if beyond_compare_bin().is_some() {
                 out.push(MenuEntry::Item(
                     MenuItem::new(

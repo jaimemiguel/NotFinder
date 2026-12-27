@@ -185,7 +185,7 @@ impl Tab {
                     }
                 },
             )),
-            TabContent::View(_) => None,
+            TabContent::View(_) | TabContent::Compare(_) => None,
         }
     }
 
@@ -361,6 +361,7 @@ impl Tab {
                     | TabLocation::Trash
                     | TabLocation::DiskUsage(_)
                     | TabLocation::Duplicates(_)
+                    | TabLocation::Compare { .. }
             ) {
                 return crate::remote::leave_for(self, location, cx);
             }
@@ -447,6 +448,7 @@ impl Tab {
             TabContent::Listing(listing) => listing.clone().into(),
             TabContent::DiskUsage(view) => view.clone().into(),
             TabContent::Duplicates(view) => view.clone().into(),
+            TabContent::Compare(view) => view.clone().into(),
             TabContent::Find { view, .. } => view.clone().into(),
             TabContent::View(view) => view.clone(),
         }

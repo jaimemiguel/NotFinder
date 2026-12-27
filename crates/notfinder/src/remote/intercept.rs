@@ -148,7 +148,8 @@ pub fn command_kind(command: &Command) -> FileAction {
         | Command::OpenGhosttyInFolder
         | Command::OpenTerminalInFolder
         | Command::OpenInVSCode
-        | Command::CompareSelected => FileAction::RevealInFinder,
+        | Command::CompareSelected
+        | Command::CompareFoldersTab => FileAction::RevealInFinder,
         Command::Tag(_) | Command::NewTag | Command::EditTags { .. } => FileAction::Tag,
         Command::MoveToTrash => FileAction::MoveToTrash,
         Command::DeleteImmediately => FileAction::DeleteImmediately,

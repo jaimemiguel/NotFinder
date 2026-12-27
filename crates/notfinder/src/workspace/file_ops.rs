@@ -464,6 +464,26 @@ impl Workspace {
         );
     }
 
+    fn compare_folders_tab(
+        &mut self,
+        targets: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if targets.len() != 2 {
+            return;
+        }
+        let location = TabLocation::Compare {
+            left: targets[0].clone(),
+            right: targets[1].clone(),
+        };
+        let pane = self.active_pane().clone();
+        pane.update(cx, |pane, cx| {
+            let index = pane.tab_count();
+            pane.insert_tab(index, location, window, cx)
+        });
+    }
+
     fn compare_selected(&mut self, targets: Vec<PathBuf>, cx: &mut Context<Self>) {
         if targets.len() != 2 {
             return;
@@ -815,6 +835,7 @@ impl Workspace {
             Command::PasteInto(folder) => self.paste(Some(folder), false, window, cx),
             Command::PasteTextAsNewFile(folder) => self.paste_text_as_new_file(folder, cx),
             Command::CompareSelected => self.compare_selected(targets, cx),
+            Command::CompareFoldersTab => self.compare_folders_tab(targets, window, cx),
             Command::Rename => {
                 if let Some(path) = targets.first().cloned() {
                     self.with_active_listing(cx, |l, cx| l.start_rename_path(&path, cx));

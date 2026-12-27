@@ -5,6 +5,7 @@
 use gpui::{AnyView, App, AppContext, Entity};
 
 use super::location::TabLocation;
+use crate::compare::CompareView;
 use crate::disk_usage::DiskUsageView;
 use crate::duplicates::DuplicatesView;
 use crate::find::FindView;
@@ -16,6 +17,8 @@ pub enum TabContent {
     DiskUsage(Entity<DiskUsageView>),
     /// The duplicates of a folder (spec 40 F29).
     Duplicates(Entity<DuplicatesView>),
+    /// Side-by-side folder comparison.
+    Compare(Entity<CompareView>),
     /// Find Files: its form, and the listing of its hits (spec 40 F32).
     Find {
         view: Entity<FindView>,
@@ -52,6 +55,10 @@ pub fn content_for(location: &TabLocation, cx: &mut App) -> TabContent {
         TabLocation::Duplicates(root) => {
             let root = root.clone();
             TabContent::Duplicates(cx.new(|cx| DuplicatesView::new(root, cx)))
+        }
+        TabLocation::Compare { left, right } => {
+            let (left, right) = (left.clone(), right.clone());
+            TabContent::Compare(cx.new(|cx| CompareView::new(left, right, cx)))
         }
     }
 }

@@ -49,7 +49,7 @@ pub fn came_up_from(previous: Option<&TabLocation>, current: &TabLocation) -> Op
 pub fn swipes_through_history(location: &TabLocation) -> bool {
     match location {
         TabLocation::DiskUsage(_) => location.parent().is_none(),
-        TabLocation::Duplicates(_) => true,
+        TabLocation::Duplicates(_) | TabLocation::Compare { .. } => true,
         _ => false,
     }
 }

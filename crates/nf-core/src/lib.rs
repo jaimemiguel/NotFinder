@@ -6,6 +6,7 @@
 pub mod archive;
 pub mod archive_vfs;
 pub mod cloud;
+pub mod compare;
 pub mod date_group;
 pub mod dir_size;
 pub mod disk_usage;

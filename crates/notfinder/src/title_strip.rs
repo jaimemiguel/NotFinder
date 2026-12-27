@@ -39,6 +39,9 @@ pub fn title_text(location: &TabLocation) -> Option<String> {
         TabLocation::Local(path) => Some(path.display().to_string()),
         TabLocation::DiskUsage(place) => Some(format!("Disk Usage: {}", place.path.display())),
         TabLocation::Duplicates(root) => Some(format!("Duplicates: {}", root.display())),
+        TabLocation::Compare { left, right } => {
+            Some(format!("Compare: {} ⇄ {}", left.display(), right.display()))
+        }
         TabLocation::Remote(remote) => Some(remote.vfs.display_url(&remote.path)),
         TabLocation::SearchResults(query) if query.find.is_some() => {
             Some(format!("Find Files in {}", query.find.as_ref()?.folder()))

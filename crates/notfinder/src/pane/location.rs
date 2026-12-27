@@ -28,6 +28,8 @@ pub enum TabLocation {
     DiskUsage(UsagePlace),
     /// The duplicate files below a folder (spec 40 F29).
     Duplicates(PathBuf),
+    /// Side-by-side Beyond Compare–style folder comparison.
+    Compare { left: PathBuf, right: PathBuf },
 }
 
 /// A folder in the disk usage view: the scan of `root`, zoomed into `path`
@@ -162,6 +164,13 @@ impl TabLocation {
             TabLocation::Duplicates(root) => {
                 format!("Duplicates: {}", folder_name(root, boot_volume_name))
             }
+            TabLocation::Compare { left, right } => {
+                format!(
+                    "Compare: {} ⇄ {}",
+                    folder_name(left, boot_volume_name),
+                    folder_name(right, boot_volume_name)
+                )
+            }
         }
     }
 
@@ -237,6 +246,16 @@ impl PartialEq for TabLocation {
             (TabLocation::Settings, TabLocation::Settings) => true,
             (TabLocation::DiskUsage(a), TabLocation::DiskUsage(b)) => a == b,
             (TabLocation::Duplicates(a), TabLocation::Duplicates(b)) => a == b,
+            (
+                TabLocation::Compare {
+                    left: l1,
+                    right: r1,
+                },
+                TabLocation::Compare {
+                    left: l2,
+                    right: r2,
+                },
+            ) => l1 == l2 && r1 == r2,
             _ => false,
         }
     }
@@ -262,6 +281,9 @@ impl fmt::Debug for TabLocation {
                 )
             }
             TabLocation::Duplicates(root) => write!(f, "Duplicates({})", root.display()),
+            TabLocation::Compare { left, right } => {
+                write!(f, "Compare({}, {})", left.display(), right.display())
+            }
         }
     }
 }
