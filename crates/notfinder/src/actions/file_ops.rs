@@ -90,6 +90,7 @@ pub enum Command {
     ShowOriginal,
     Compress,
     ExtractHere,
+    BrowseArchive,
     Share,
     BatchRename,
     CopyToOtherPane,

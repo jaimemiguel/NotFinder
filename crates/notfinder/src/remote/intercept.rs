@@ -139,7 +139,7 @@ pub fn command_kind(command: &Command) -> FileAction {
         Command::MakeAlias => FileAction::MakeAlias,
         Command::MakeSymlinks => FileAction::MakeSymlink,
         Command::Compress => FileAction::Compress,
-        Command::ExtractHere => FileAction::Extract,
+        Command::ExtractHere | Command::BrowseArchive => FileAction::Extract,
         Command::Share => FileAction::Share,
         Command::BatchRename => FileAction::BatchRename,
         Command::CopyToOtherPane | Command::CopyToFolder => FileAction::CopyToOtherPane,

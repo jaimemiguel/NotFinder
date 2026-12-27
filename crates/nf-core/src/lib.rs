@@ -4,6 +4,7 @@
 //! here must be unit-testable without a window.
 
 pub mod archive;
+pub mod archive_vfs;
 pub mod cloud;
 pub mod date_group;
 pub mod dir_size;

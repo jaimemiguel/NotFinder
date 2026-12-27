@@ -628,6 +628,27 @@ impl Workspace {
             .update(cx, |tab, cx| tab.navigate(location, reveal, cx));
     }
 
+    fn browse_archive(
+        &mut self,
+        targets: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(archive) = targets.into_iter().next() else {
+            return;
+        };
+        let vfs = std::sync::Arc::new(nf_core::archive_vfs::ArchiveVfs::new(archive));
+        let location = TabLocation::Remote(crate::pane::location::RemoteLocation {
+            vfs,
+            path: "/".to_string(),
+        });
+        let pane = self.active_pane().clone();
+        pane.update(cx, |pane, cx| {
+            let index = pane.tab_count();
+            pane.insert_tab(index, location, window, cx)
+        });
+    }
+
     fn copy_paths(&mut self, targets: Vec<PathBuf>, cx: &mut Context<Self>) {
         if targets.is_empty() {
             return;
@@ -813,6 +834,7 @@ impl Workspace {
                     self.extract(target, cx)
                 }
             }
+            Command::BrowseArchive => self.browse_archive(targets, window, cx),
             Command::Share => {
                 let at = action.anchor.unwrap_or_else(|| {
                     (

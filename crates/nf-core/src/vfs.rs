@@ -30,6 +30,7 @@ pub type Progress<'a> = &'a (dyn Fn(u64) + Send + Sync);
 pub enum VfsKind {
     Sftp,
     Phone,
+    Archive,
 }
 
 pub trait Vfs: Send + Sync {

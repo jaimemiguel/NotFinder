@@ -31,6 +31,8 @@ pub struct MenuFacts {
     pub single_symlink: bool,
     /// The single target is an archive Extract Here understands.
     pub single_archive: bool,
+    /// The single target is an archive Browse Archive can open as a tab.
+    pub single_browsable_archive: bool,
     /// The pane's folder; `None` in a search-results tab, where paste and
     /// new items are refused with a notice (spec 40 F19).
     pub folder: Option<PathBuf>,
@@ -188,6 +190,9 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
     out.extend(extras.cloud);
     if single && facts.single_archive {
         out.push(item("Extract Here", facts, Command::ExtractHere));
+    }
+    if single && facts.single_browsable_archive {
+        out.push(item("Browse Archive", facts, Command::BrowseArchive));
     }
     out.extend(extras.views);
     if single && facts.single_folder {
@@ -595,6 +600,10 @@ impl Workspace {
             single_archive: targets.len() == 1
                 && nf_core::ops::archive::archive_kind(&nf_core::entry::display_name(&targets[0]))
                     .is_some(),
+            single_browsable_archive: targets.len() == 1
+                && nf_core::archive_vfs::is_browsable_archive(&nf_core::entry::display_name(
+                    &targets[0],
+                )),
             targets,
             single_folder,
             single_symlink,
@@ -716,6 +725,7 @@ pub(super) mod tests {
             single_folder: false,
             single_symlink: false,
             single_archive: false,
+            single_browsable_archive: false,
             folder: Some(PathBuf::from("/d")),
             quick_look_key: Some("⌘Y".into()),
             get_info_key: Some("⌘I".into()),
