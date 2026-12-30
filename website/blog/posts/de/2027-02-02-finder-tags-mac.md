@@ -66,7 +66,7 @@ Wenn du getaggte Dateien mit jemandem teilst, dessen Mac Englisch spricht, kanns
 
 ## Was NotFinder mit Tags macht
 
-Seit Version 0.1.20 liest und schreibt NotFinder dieselben Tags wie der Finder. Rechtsklick › **Tags** zeigt die sieben Farben und deine eigenen Tags, mit einem Häkchen bei denen, die eine Datei schon hat. **New Tag…** legt ein neues mit Name und Farbe an. Die Punkte stehen in jeder Darstellung neben den Namen, in der Listendarstellung gibt es eine Spalte **Tags**, nach der du sortieren kannst, und [[⌘Z]] macht alles rückgängig.
+Seit Version 0.1.20 liest und schreibt NotFinder dieselben Tags wie der Finder. Rechtsklick › **Tags** zeigt die sieben Farben und deine eigenen Tags, mit einem Häkchen bei denen, die eine Datei schon hat. **Neuer Tag …** legt ein neues mit Name und Farbe an. Die Punkte stehen in jeder Darstellung neben den Namen, in der Listendarstellung gibt es eine Spalte **Tags**, nach der du sortieren kannst, und [[⌘Z]] macht alles rückgängig.
 
 ![NotFinder zeigt einen Ordner mit Kundendateien, mit farbigen Tag-Punkten neben den Namen und der Spalte Tags gleich nach Name](/img/screenshot-tags-light.png "Tags in NotFinder: Punkte neben den Namen, und die Spalte steht direkt neben Name.")
 
@@ -74,4 +74,6 @@ Bis 0.1.19 konnte es weniger, als es versprach. Das Menü setzte nur die Farbmar
 
 Die Punkte hätten große Ordner leicht langsamer machen können. Stattdessen sind sie schneller geworden. NotFinder hat schon vorher jede Datei gefragt, ob sie ein eigenes Symbol hat, und die Frage nach einem Attribut, das es nicht gibt, ist erstaunlich langsam. Jetzt fragt es einmal, welche Attribute da sind, und liest nur diese. Ein Ordner mit 30.000 Dateien ist samt Tags in 48 Millisekunden gelesen, vorher waren es ohne Tags 118.
 
-Was in Version 0.1.23 noch fehlt: Du kannst nicht nach Tags suchen oder filtern, und getaggte Ordner behalten ihre normale Farbe. Auf SFTP-Servern und Android-Handys gibt es gar keine Tags. Wenn du Tags so verwendest, dass NotFinder dir dabei nicht hilft, [schreib mir](https://github.com/PendelinP/NotFinder/discussions/29), gern auch auf Deutsch.
+Seit Version 0.1.26 kannst du auch nach Tags suchen: Tipp `tag:rot` oder `tag:"Kunde A"` in den Filter, dann sucht NotFinder in diesem Ordner, oder in die Befehlspalette ([[⌘P]]), dann im ganzen Benutzerordner.
+
+Was in Version 0.1.33 noch fehlt: Getaggte Ordner behalten ihre normale Farbe, und auf SFTP-Servern und Android-Handys gibt es gar keine Tags. Wenn du Tags so verwendest, dass NotFinder dir dabei nicht hilft, [schreib mir](https://github.com/PendelinP/NotFinder/discussions/29), gern auch auf Deutsch.

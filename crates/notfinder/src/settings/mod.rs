@@ -3,18 +3,23 @@
 //! state in `PrefsGlobal`, `ThemeGlobal` and `KeymapGlobal`.
 //!
 //! Files: `window.rs` (opening the window or the tab), `general.rs`,
-//! `keybinds.rs` and `customization/` (one per page), `widgets.rs` (cards,
+//! `keybinds.rs` and `customization/` (one per page), `folder_views.rs` and
+//! `language.rs` (rows of General), `widgets.rs` (cards,
 //! rows, switches), `capture.rs` (hex entry and shortcut recording),
 //! `shortcuts.rs` (the F1 shortcut reference overlay), `search.rs` (the
-//! search field's index and results).
+//! search field's index and results), `keybind_search.rs` (the shortcuts in
+//! those results).
 //!
 //! Every control applies immediately and persists at once.
 
 mod capture;
 mod customization;
 mod devtools;
+mod folder_views;
 mod general;
+mod keybind_search;
 mod keybinds;
+mod language;
 mod modal;
 mod search;
 pub mod shortcuts;
@@ -26,6 +31,7 @@ use gpui::{
     FocusHandle, Focusable, FontWeight, IntoElement, KeystrokeEvent, Render, ScrollHandle,
     SharedString, Stateful, Subscription, Window,
 };
+use nf_i18n::tr;
 
 pub use window::{open, open_from_workspace, tab_focus_handle, tab_view};
 
@@ -72,9 +78,24 @@ impl Page {
 
     fn title(self) -> &'static str {
         match self {
-            Page::General => "General",
-            Page::Keybinds => "Keybinds",
-            Page::Customization => "Customization",
+            Page::General => tr("General"),
+            Page::Keybinds => tr("Keybinds"),
+            Page::Customization => tr("Customization"),
+        }
+    }
+
+    /// The page the developer tools mean by `name`, in any language.
+    fn named(name: &str) -> Option<Page> {
+        Page::ALL
+            .into_iter()
+            .find(|p| p.name() == name.to_ascii_lowercase())
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Page::General => "general",
+            Page::Keybinds => "keybinds",
+            Page::Customization => "customization",
         }
     }
 
@@ -113,6 +134,9 @@ pub struct SettingsView {
     /// it isn't empty the content shows the results (search.rs).
     search: Entity<TextInput>,
     query: String,
+    /// The shortcut last changed in the results. It stays there although it
+    /// may no longer match, until the query changes.
+    recorded: Option<&'static str>,
     _search_events: Subscription,
     _interceptor: Subscription,
     /// A dialog over the Settings window (modal.rs).
@@ -134,11 +158,12 @@ impl SettingsView {
             }
         });
         general::FolderApp::ensure_loaded(cx);
-        let search = cx.new(|cx| TextInput::new(cx).with_placeholder("Search settings"));
+        let search =
+            cx.new(|cx| TextInput::new(cx).with_translated_placeholder(|| tr("Search settings")));
         let search_events = cx.subscribe(&search, |this, input, event, cx| match event {
             TextInputEvent::Changed => {
-                this.query = input.read(cx).text().to_string();
-                cx.notify();
+                let query = input.read(cx).text().to_string();
+                this.set_query(query, cx);
             }
             TextInputEvent::Cancel => this.clear_search(cx),
             TextInputEvent::Submit => {}
@@ -154,6 +179,7 @@ impl SettingsView {
             blur: None,
             search,
             query: String::new(),
+            recorded: None,
             _search_events: search_events,
             _interceptor: interceptor,
             modal: None,
@@ -170,10 +196,7 @@ impl SettingsView {
             return;
         };
         let (page, section) = request.split_once(':').unwrap_or((&request, ""));
-        let Some(page) = Page::ALL
-            .into_iter()
-            .find(|p| p.title().eq_ignore_ascii_case(page))
-        else {
+        let Some(page) = Page::named(page) else {
             return;
         };
         self.page = page;
@@ -194,6 +217,11 @@ impl SettingsView {
         if self.capture.is_some() {
             cx.stop_propagation();
             self.on_capture_key(&event.keystroke, cx);
+            if self.capture.is_none() && self.searching() {
+                // Back to the search field: the next Esc clears the search
+                // instead of closing the window.
+                window.focus(&self.search.focus_handle(cx));
+            }
             return;
         }
         let editing_text = event.context_stack.iter().any(|c| c.contains("TextInput"));
@@ -240,8 +268,24 @@ impl SettingsView {
         cx.notify();
     }
 
+    /// The content shows search results instead of the page.
+    fn searching(&self) -> bool {
+        !self.query.trim().is_empty()
+    }
+
+    /// Show the results for `query` from the top.
+    fn set_query(&mut self, query: String, cx: &mut Context<Self>) {
+        if self.query == query {
+            return;
+        }
+        self.query = query;
+        self.recorded = None;
+        self.scroll.set_offset(gpui::point(px(0.), px(0.)));
+        cx.notify();
+    }
+
     fn clear_search(&mut self, cx: &mut Context<Self>) {
-        self.query.clear();
+        self.set_query(String::new(), cx);
         self.search.update(cx, |input, cx| input.set_text("", cx));
         cx.notify();
     }
@@ -277,7 +321,7 @@ impl SettingsView {
                     .text_size(px(15.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(theme.text)
-                    .child("Settings"),
+                    .child(tr("Settings")),
             )
             .child(
                 div()
@@ -293,7 +337,7 @@ impl SettingsView {
             );
         for page in Page::ALL {
             let active = page == self.page;
-            let hover = theme.hover;
+            let hover = theme.sidebar_hover;
             rail = rail.child(
                 div()
                     .id(SharedString::from(format!(
@@ -308,7 +352,9 @@ impl SettingsView {
                     .gap(px(8.))
                     .rounded(px(6.))
                     .cursor_pointer()
-                    .when(active, |d| d.bg(theme.surface).text_color(theme.text))
+                    .when(active, |d| {
+                        d.bg(theme.sidebar_current).text_color(theme.text)
+                    })
                     .when(!active, |d| {
                         d.text_color(theme.text_muted).hover(move |s| s.bg(hover))
                     })
@@ -339,9 +385,9 @@ impl SettingsView {
                             } else {
                                 theme.text_muted
                             })
-                            .when(selected, |d| d.bg(theme.hover))
+                            .when(selected, |d| d.bg(theme.sidebar_hover))
                             .hover(move |s| s.bg(hover))
-                            .child(*name)
+                            .child(tr(name))
                             .on_click(cx.listener(move |this, _, _, cx| this.show_section(i, cx))),
                     );
                 }
@@ -405,6 +451,7 @@ fn swallow_file_commands(element: Stateful<Div>) -> Stateful<Div> {
     let element = eat::<view::ViewAsIcons>(element);
     let element = eat::<view::ViewAsColumns>(element);
     let element = eat::<view::ViewAsGallery>(element);
+    let element = eat::<view::ToggleFolderView>(element);
     let element = eat::<view::ToggleHiddenFiles>(element);
     eat::<view::ToggleSidebar>(element)
 }
@@ -420,7 +467,7 @@ impl Render for SettingsView {
         }
         let theme = cx.theme().clone();
         let blocks: Vec<AnyElement> = match self.page {
-            _ if !self.query.trim().is_empty() => search::render(self, cx),
+            _ if self.searching() => search::render(self, cx),
             Page::General => general::render(self, window, cx),
             Page::Keybinds => keybinds::render(self, window, cx),
             Page::Customization => customization::render(self, window, cx),
@@ -439,6 +486,15 @@ impl Render for SettingsView {
             .text_size(px(13.))
             .on_action(
                 cx.listener(|this, _: &crate::actions::tabs::CloseTab, window, cx| {
+                    if this.in_window {
+                        window.remove_window();
+                    } else {
+                        cx.propagate();
+                    }
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &crate::actions::tabs::CloseWindow, window, cx| {
                     if this.in_window {
                         window.remove_window();
                     } else {

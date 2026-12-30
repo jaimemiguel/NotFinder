@@ -176,7 +176,7 @@ impl CompareView {
 /// and preserving modification time via `cp -Rp` on macOS).
 fn copy_item(src: &Path, dest: &Path) -> Result<(), String> {
     if dest.exists() {
-        let _ = nf_core::ops::sys::remove_tree(dest);
+        let _ = nf_core::ops::remove::remove_tree(dest);
     }
     let output = std::process::Command::new("/bin/cp")
         .args(["-Rp"])

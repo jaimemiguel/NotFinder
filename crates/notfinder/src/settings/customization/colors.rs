@@ -1,8 +1,9 @@
-//! Customization › Colors (docs/specs/33-themes.md §3): Background, Text
-//! and Mouseover as hex field + swatch grid, and the hex fields' typing
+//! Customization › Colors (docs/specs/33-themes.md §3): Background, Sidebar,
+//! Text and Mouseover as hex field + swatch grid, and the hex fields' typing
 //! rules (shared with the List Rows and Menu sections).
 
 use gpui::{div, prelude::*, px, AnyElement, Context, Keystroke};
+use nf_i18n::tr;
 use nf_theme::{Customization, Rgba, RowShades};
 
 use super::super::capture::{self, Capture, HexKey, HexTarget, HEX_MAX};
@@ -15,6 +16,7 @@ pub fn current(target: HexTarget, c: &Customization) -> Rgba {
     let p = &c.theme.palette;
     match target {
         HexTarget::Background => p.background,
+        HexTarget::Sidebar => c.sidebar_color.shown(&c.theme),
         HexTarget::Text => p.text,
         HexTarget::Hover => p.hover,
         HexTarget::Row => RowShades::new(&c.theme, &c.row_colors).plain.background,
@@ -25,14 +27,19 @@ pub fn current(target: HexTarget, c: &Customization) -> Rgba {
 }
 
 /// Set one colour. A palette edit changes only that role; the theme then
-/// no longer equals a preset. A row colour counts for the themes as light
-/// or dark as this one. A menu colour makes the menu custom.
+/// no longer equals a preset. The sidebar's and the row colours lie on top
+/// of the theme and count for the themes as light or dark as this one. A
+/// menu colour makes the menu custom.
 pub fn apply(target: HexTarget, color: Rgba, c: &mut Customization) {
     let color = color.opaque();
     let mut theme = c.theme.clone();
     let p = &mut theme.palette;
     match target {
         HexTarget::Background => p.background = color,
+        HexTarget::Sidebar => {
+            *c.sidebar_color.picked_mut(&theme) = Some(color);
+            return;
+        }
         HexTarget::Text => p.text = color,
         HexTarget::Hover => p.hover = color,
         HexTarget::Row => {
@@ -94,6 +101,28 @@ pub fn on_hex_key(
     cx.notify();
 }
 
+/// Back to the theme's sidebar colour, for themes as light or dark as the
+/// current one.
+fn reset_sidebar(c: &mut Customization) {
+    let theme = c.theme.clone();
+    *c.sidebar_color.picked_mut(&theme) = None;
+}
+
+/// "Reset" next to the hex field of a picked sidebar colour. Without one
+/// there is nothing to reset, and no button.
+fn sidebar_reset_button(cx: &mut Context<SettingsView>) -> Option<AnyElement> {
+    let custom = app_theme::customization(cx);
+    custom.sidebar_color.picked(&custom.theme)?;
+    let theme = cx.theme().clone();
+    let button = widgets::destructive_button("sidebar-color-reset", tr("Reset"), &theme).on_click(
+        cx.listener(|this, _, _, cx| {
+            this.cancel_capture(cx);
+            app_theme::update(cx, reset_sidebar);
+        }),
+    );
+    Some(button.into_any_element())
+}
+
 /// One colour block: title and description, the hex field, the swatches.
 pub fn color_block(
     view: &SettingsView,
@@ -105,7 +134,17 @@ pub fn color_block(
 ) -> AnyElement {
     let theme = cx.theme().clone();
     let value = current(target, app_theme::customization(cx));
-    let field = super::hex_field_for(view, target, id, cx);
+    let reset = match target {
+        HexTarget::Sidebar => sidebar_reset_button(cx),
+        _ => None,
+    };
+    let field = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(8.))
+        .children(reset)
+        .child(super::hex_field_for(view, target, id, cx));
     let view_handle = cx.weak_entity();
     let grid = widgets::swatch_grid(id, Some(value), &theme, move |color, cx| {
         app_theme::update(cx, |c| apply(target, color, c));
@@ -137,24 +176,35 @@ pub fn render(view: &mut SettingsView, cx: &mut Context<SettingsView>) -> AnyEle
             view,
             HexTarget::Background,
             "color-background",
-            "Background",
-            "The main window and the file list.",
+            tr("Background"),
+            tr("The main window and the file list."),
+            cx,
+        ),
+        color_block(
+            view,
+            HexTarget::Sidebar,
+            "color-sidebar",
+            tr("Sidebar"),
+            tr(
+                "The sidebar, tabs, path bar and inspector. Light and dark themes each keep \
+                 their own.",
+            ),
             cx,
         ),
         color_block(
             view,
             HexTarget::Text,
             "color-text",
-            "Text",
-            "Primary text.",
+            tr("Text"),
+            tr("Primary text."),
             cx,
         ),
         color_block(
             view,
             HexTarget::Hover,
             "color-hover",
-            "Mouseover",
-            "The highlight behind hovered rows and buttons.",
+            tr("Mouseover"),
+            tr("The highlight behind hovered rows and buttons."),
             cx,
         ),
     ];
@@ -165,16 +215,20 @@ pub fn render(view: &mut SettingsView, cx: &mut Context<SettingsView>) -> AnyEle
                 .px(px(16.))
                 .py(px(10.))
                 .child(widgets::note(
-                    "Match macOS appearance is on: these edits are replaced the next time \
-                     the appearance switches.",
+                    tr(
+                        "Match macOS appearance is on: Background, Text and Mouseover are \
+                     replaced the next time the appearance switches. Sidebar stays.",
+                    ),
                     &theme,
                 ))
                 .into_any_element(),
         );
     }
     card(
-        "Colors",
-        Some("Core interface colors; each edit changes only that color."),
+        tr("Colors"),
+        Some(tr(
+            "Core interface colors; each edit changes only that color.",
+        )),
         rows,
         &theme,
     )
@@ -197,6 +251,29 @@ mod tests {
         assert_eq!(c.theme.palette.surface, before.surface);
         assert_eq!(c.theme.name, "Custom");
         assert_eq!(presets::matching(&c.theme), None);
+    }
+
+    #[test]
+    fn the_sidebar_colour_leaves_the_theme_alone() {
+        let white = Rgba::hex(0xffffff);
+        let github = presets::by_name("GitHub Light").unwrap();
+        let mut c = Customization::default();
+        c.set_theme(github.clone());
+        let before = c.clone();
+        assert_eq!(current(HexTarget::Sidebar, &c), github.palette.sidebar);
+
+        apply(HexTarget::Sidebar, white, &mut c);
+        assert_eq!(current(HexTarget::Sidebar, &c), white);
+        assert_eq!(c.theme, github);
+        // A dark theme has its own, and the light one is back afterwards.
+        c.set_theme(presets::by_name("Nord").unwrap());
+        assert_ne!(current(HexTarget::Sidebar, &c), white);
+        reset_sidebar(&mut c);
+        c.set_theme(github);
+        assert_eq!(current(HexTarget::Sidebar, &c), white);
+
+        reset_sidebar(&mut c);
+        assert_eq!(c, before);
     }
 
     #[test]

@@ -5,11 +5,13 @@
 use std::collections::BTreeMap;
 
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, Keystroke, SharedString, Window};
+use nf_i18n::{tf, tr};
 
 use super::capture::{self, Capture, RecordOutcome};
 use super::widgets::{self, card};
 use super::SettingsView;
 use crate::keymap::conflicts::ConflictWith;
+use crate::keymap::store::KeymapFile;
 use crate::keymap::{self, keystroke, Category, KeyAction, KeymapGlobal, Preset};
 use crate::theme::ActiveTheme;
 
@@ -35,8 +37,14 @@ pub fn on_record_key(
     match capture::record_outcome(keystroke) {
         RecordOutcome::Ignore => return,
         RecordOutcome::Cancel => {}
-        RecordOutcome::Clear => keymap::set_override(id, None, cx),
-        RecordOutcome::Record(key) => keymap::set_override(id, Some(key), cx),
+        RecordOutcome::Clear => {
+            keymap::set_override(id, None, cx);
+            view.recorded = Some(id);
+        }
+        RecordOutcome::Record(key) => {
+            keymap::set_override(id, Some(key), cx);
+            view.recorded = Some(id);
+        }
     }
     view.capture = None;
     cx.notify();
@@ -48,61 +56,88 @@ fn conflict_note(conflicts: &[ConflictWith]) -> String {
     for c in conflicts {
         let name = match c {
             ConflictWith::Action { label, .. } => label.to_string(),
-            ConflictWith::Fixed { description, .. } => format!("built-in {description}"),
+            ConflictWith::Fixed { description, .. } => tf!("built-in {description}"),
         };
         if !names.contains(&name) {
             names.push(name);
         }
     }
-    format!("Also used by {} — only one will run", names.join(", "))
+    tf!("Also used by {} — only one will run", names.join(", "))
 }
 
 fn preset_switch(current: Preset, cx: &mut Context<SettingsView>) -> AnyElement {
     let theme = cx.theme().clone();
     let segments = Preset::ALL.map(|preset| {
-        let active = preset == current;
-        let hover = theme.hover;
-        div()
-            .id(SharedString::from(format!(
-                "keymap-preset-{}",
-                preset.label()
-            )))
-            .px(px(12.))
-            .py(px(4.))
-            .rounded(px(5.))
-            .text_size(px(12.))
-            .cursor_pointer()
-            .when(active, |d| d.bg(theme.accent).text_color(theme.on_accent))
-            .when(!active, |d| {
-                d.text_color(theme.text).hover(move |s| s.bg(hover))
-            })
-            .child(preset.label())
-            .on_click(cx.listener(move |this, _, _, cx| {
+        let id = SharedString::from(format!("keymap-preset-{}", preset.label()));
+        widgets::segment(id, preset.label(), preset == current, &theme).on_click(cx.listener(
+            move |this, _, _, cx| {
                 this.capture = None;
                 keymap::set_preset(preset, cx);
-            }))
+            },
+        ))
     });
     widgets::row(
-        "Preset",
-        "Start from macOS or Windows Explorer shortcuts; your own changes are kept on top.",
-        div()
-            .flex()
-            .flex_row()
-            .p(px(2.))
-            .gap(px(2.))
-            .rounded(px(7.))
-            .bg(theme.surface)
-            .border_1()
-            .border_color(theme.border)
-            .children(segments),
+        tr("Preset"),
+        tr("Start from macOS or Windows Explorer shortcuts; your own changes are kept on top."),
+        widgets::segments(segments, &theme),
         &theme,
     )
     .into_any_element()
 }
 
+/// What the rows of the shortcuts show, on the page and in the search
+/// results (keybind_search.rs).
+pub(super) struct Shortcuts {
+    pub registry: Vec<KeyAction>,
+    pub file: KeymapFile,
+    conflicts: BTreeMap<String, Vec<ConflictWith>>,
+    /// The action whose shortcut is being recorded.
+    recording: Option<&'static str>,
+}
+
+impl Shortcuts {
+    pub fn new(view: &SettingsView, cx: &Context<SettingsView>) -> Self {
+        let global = cx.global::<KeymapGlobal>();
+        Shortcuts {
+            registry: global.registry.clone(),
+            file: global.file.clone(),
+            conflicts: keymap::current_conflicts(cx),
+            recording: match &view.capture {
+                Some(Capture::Record { id }) => Some(*id),
+                _ => None,
+            },
+        }
+    }
+
+    /// The row of `action`. `place`: where it is found, in the results.
+    pub fn row(
+        &self,
+        action: &KeyAction,
+        place: Option<String>,
+        cx: &mut Context<SettingsView>,
+    ) -> AnyElement {
+        action_row(
+            action,
+            place,
+            &keymap::effective(action, &self.file),
+            keymap::hint(action, &self.registry, &self.file),
+            self.conflicts.get(action.id),
+            self.recording == Some(action.id),
+            cx,
+        )
+    }
+}
+
+/// How to change a shortcut.
+pub(super) fn instructions() -> &'static str {
+    tr("Click a shortcut, then press the keys. ⌫ clears it, Esc cancels.")
+}
+
 fn action_row(
     action: &KeyAction,
+    place: Option<String>,
     keys: &[String],
+    hint: Option<String>,
     conflicts: Option<&Vec<ConflictWith>>,
     recording: bool,
     cx: &mut Context<SettingsView>,
@@ -111,9 +146,9 @@ fn action_row(
     let conflicts = conflicts.filter(|_| !recording);
     let id = action.id;
     let (chip_text, chip_color): (SharedString, _) = if recording {
-        ("Press keys… (⌫ clear, esc cancel)".into(), theme.text)
+        (tr("Press keys… (⌫ clear, esc cancel)").into(), theme.text)
     } else if keys.is_empty() {
-        ("Unbound".into(), theme.text_dim)
+        (tr("Unbound").into(), theme.text_dim)
     } else {
         (
             keys.iter()
@@ -164,8 +199,18 @@ fn action_row(
                 .flex()
                 .flex_col()
                 .gap(px(1.))
-                .child(div().text_color(theme.text).child(action.label))
-                .children(action.hint.map(|hint| {
+                .child(
+                    div()
+                        .text_color(theme.text)
+                        .child(nf_i18n::tr(action.label)),
+                )
+                .children(place.map(|place| {
+                    div()
+                        .text_size(px(12.))
+                        .text_color(theme.text_muted)
+                        .child(place)
+                }))
+                .children(hint.map(|hint| {
                     div()
                         .text_size(px(11.))
                         .text_color(theme.text_dim)
@@ -188,40 +233,28 @@ pub fn render(
     cx: &mut Context<SettingsView>,
 ) -> Vec<AnyElement> {
     let theme = cx.theme().clone();
-    let recording = match &view.capture {
-        Some(Capture::Record { id }) => Some(*id),
-        _ => None,
-    };
-    let (registry, file) = {
-        let global = cx.global::<KeymapGlobal>();
-        (global.registry.clone(), global.file.clone())
-    };
-    let conflicts: BTreeMap<String, Vec<ConflictWith>> = keymap::current_conflicts(cx);
-    let conflicting = conflicts
+    let shortcuts = Shortcuts::new(view, cx);
+    let conflicting = shortcuts
+        .conflicts
         .keys()
-        .filter(|id| Some(id.as_str()) != recording)
+        .filter(|id| Some(id.as_str()) != shortcuts.recording)
         .count();
 
     let mut blocks = vec![
-        widgets::page_header(
-            "Keybinds",
-            "Click a shortcut, then press the keys. ⌫ clears it, Esc cancels.",
-            &theme,
-        )
-        .into_any_element(),
+        widgets::page_header(tr("Keybinds"), instructions(), &theme).into_any_element(),
         div()
             .rounded(px(10.))
             .border_1()
             .border_color(theme.border)
             .bg(theme.surface.opacity(0.2))
-            .child(preset_switch(file.preset, cx))
+            .child(preset_switch(shortcuts.file.preset, cx))
             .into_any_element(),
     ];
     if conflicting > 0 {
         let noun = if conflicting == 1 {
-            "shortcut conflicts"
+            tr("shortcut conflicts")
         } else {
-            "shortcuts conflict"
+            tr("shortcuts conflict")
         };
         blocks.push(
             div()
@@ -241,29 +274,21 @@ pub fn render(
                         .child(format!("{conflicting} {noun}")),
                 )
                 .child(div().text_size(px(12.)).text_color(theme.text_muted).child(
-                    "Rebind or clear one shortcut of each pair; otherwise only one of them runs.",
+                    tr("Rebind or clear one shortcut of each pair; otherwise only one of them runs."),
                 ))
                 .into_any_element(),
         );
     }
     for category in CATEGORIES {
-        let actions: Vec<&KeyAction> = registry.iter().filter(|a| a.category == category).collect();
-        if actions.is_empty() {
+        let rows: Vec<AnyElement> = shortcuts
+            .registry
+            .iter()
+            .filter(|action| action.category == category)
+            .map(|action| shortcuts.row(action, None, cx))
+            .collect();
+        if rows.is_empty() {
             continue;
         }
-        let rows = actions
-            .into_iter()
-            .map(|action| {
-                let keys = keymap::effective(action, &file);
-                action_row(
-                    action,
-                    &keys,
-                    conflicts.get(action.id),
-                    recording == Some(action.id),
-                    cx,
-                )
-            })
-            .collect();
         blocks.push(card(category.label(), None, rows, &theme).into_any_element());
     }
     blocks.push(
@@ -272,7 +297,7 @@ pub fn render(
             .child(
                 widgets::destructive_button(
                     "settings-reset-keys",
-                    "Reset Shortcuts to Default",
+                    tr("Reset Shortcuts to Default"),
                     &theme,
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -299,7 +324,7 @@ mod tests {
             },
             ConflictWith::Fixed {
                 keystroke: "enter".into(),
-                description: "↩ (rename / open)",
+                description: "↩ (rename / open)".into(),
             },
         ]);
         assert_eq!(

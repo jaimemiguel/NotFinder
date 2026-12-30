@@ -59,7 +59,7 @@ pub struct Inspector {
     /// The duplicates view, when the active tab shows one (spec 40 F29).
     duplicates: Option<Entity<DuplicatesView>>,
     _duplicates_events: Option<Subscription>,
-    _globals: [Subscription; 2],
+    _globals: [Subscription; 3],
     subject: Option<Subject>,
     /// Whether the inspector is currently the workspace's right panel.
     shown: bool,
@@ -73,21 +73,24 @@ pub struct Inspector {
 }
 
 /// Which parts of the inspector show (`(preview, information)`), or
-/// `None` if it is hidden (spec 32 §1): Preview or Information must be on
-/// and an item focused; Column view shows the preview as its last column,
-/// Gallery shows its own (only Information can show there); remote items
-/// have no Information (the header still shows).
+/// `None` if it is hidden (spec 32 §1): Preview must be on and an item
+/// focused, Information only adds to it; Column view shows the preview as
+/// its last column, Gallery shows its own (only Information can show
+/// there); remote items have no Information.
 pub fn visible_parts(
     prefs: &crate::prefs::InspectorPrefs,
     has_focus: bool,
     view_mode: ViewMode,
     local: bool,
 ) -> Option<(bool, bool)> {
-    let preview = prefs.preview && view_mode != ViewMode::Gallery;
-    let show = has_focus
-        && (preview || prefs.information)
-        && !(prefs.preview && view_mode == ViewMode::Columns);
-    show.then_some((preview, prefs.information && local))
+    if !(prefs.preview && has_focus) {
+        return None;
+    }
+    match view_mode {
+        ViewMode::Columns => None,
+        ViewMode::Gallery => prefs.information.then_some((false, local)),
+        _ => Some((true, prefs.information && local)),
+    }
 }
 
 impl Inspector {
@@ -95,6 +98,11 @@ impl Inspector {
         let prefs = cx.observe_global::<crate::prefs::PrefsGlobal>(|this, cx| this.refresh(cx));
         // The code-highlighting palette follows the theme.
         let theme = cx.observe_global::<crate::theme::ThemeGlobal>(|this, cx| this.refresh(cx));
+        let language = cx.observe_global::<crate::language::LanguageGlobal>(|this, cx| {
+            this.preview.update(cx, |p, cx| p.set_subject(None, cx));
+            this.info.update(cx, |i, _| i.forget_all());
+            this.refresh(cx);
+        });
         Inspector {
             workspace,
             listing: None,
@@ -103,7 +111,7 @@ impl Inspector {
             _disk_usage_events: None,
             duplicates: None,
             _duplicates_events: None,
-            _globals: [prefs, theme],
+            _globals: [prefs, theme, language],
             subject: None,
             shown: false,
             show_preview: false,
@@ -271,11 +279,9 @@ impl Inspector {
         }
     }
 
-    /// ⌘= / ⌘− / ⌘0 (PDFs).
-    pub fn zoom_preview(&mut self, steps: isize, cx: &mut Context<Self>) {
-        if self.shown && self.show_preview {
-            self.preview.update(cx, |p, cx| p.zoom(steps, cx));
-        }
+    /// ⌘= / ⌘− / ⌘0 (PDFs). `false` when no PDF is shown.
+    pub fn zoom_preview(&mut self, steps: isize, cx: &mut Context<Self>) -> bool {
+        self.shown && self.show_preview && self.preview.update(cx, |p, cx| p.zoom(steps, cx))
     }
 
     fn render_header(&self, subject: &Subject, cx: &mut App) -> impl IntoElement {
@@ -433,15 +439,25 @@ mod tests {
         );
         assert_eq!(visible_parts(&both, false, ViewMode::List, true), None);
         assert_eq!(
-            visible_parts(&prefs(false, false), true, ViewMode::List, true),
-            None
+            visible_parts(&prefs(true, false), true, ViewMode::List, true),
+            Some((true, false))
         );
+        // Without Preview there is no inspector, whatever Information says.
+        for view in [
+            ViewMode::List,
+            ViewMode::Icons,
+            ViewMode::Columns,
+            ViewMode::Gallery,
+        ] {
+            for information in [false, true] {
+                assert_eq!(
+                    visible_parts(&prefs(false, information), true, view, true),
+                    None
+                );
+            }
+        }
         // Column view: the preview is the last column, no inspector.
         assert_eq!(visible_parts(&both, true, ViewMode::Columns, true), None);
-        assert_eq!(
-            visible_parts(&prefs(false, true), true, ViewMode::Columns, true),
-            Some((false, true))
-        );
         // Gallery: only Information.
         assert_eq!(
             visible_parts(&both, true, ViewMode::Gallery, true),
@@ -451,10 +467,10 @@ mod tests {
             visible_parts(&prefs(true, false), true, ViewMode::Gallery, true),
             None
         );
-        // Remote: no Information, the header still shows.
+        // Remote: no Information.
         assert_eq!(
-            visible_parts(&prefs(false, true), true, ViewMode::List, false),
-            Some((false, false))
+            visible_parts(&both, true, ViewMode::List, false),
+            Some((true, false))
         );
     }
 }

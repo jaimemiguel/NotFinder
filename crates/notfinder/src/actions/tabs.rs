@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use gpui::{actions, Action, EntityId};
 
 use crate::keymap::{Category, KeyAction};
+use crate::pane::TabLocation;
 
 actions!(
     tab,
@@ -29,6 +30,18 @@ actions!(
 );
 
 actions!(
+    window,
+    [
+        /// Open another main window, on the front window's folder.
+        NewWindow,
+        /// Close the window with all its tabs.
+        CloseWindow,
+        /// Open the focused folder in a new window.
+        OpenFolderInNewWindow,
+    ]
+);
+
+actions!(
     pane,
     [
         /// Activate the other pane when the canvas is split.
@@ -43,6 +56,13 @@ actions!(
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = tab, no_json)]
 pub struct DuplicateTabAt {
+    pub pane: EntityId,
+    pub index: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = tab, no_json)]
+pub struct SplitTabAt {
     pub pane: EntityId,
     pub index: usize,
 }
@@ -70,6 +90,13 @@ pub struct OpenInNewTab {
     pub reveal: Option<String>,
 }
 
+/// Open a new main window on `location` (the menus' "Open in New Window").
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = window, no_json)]
+pub struct OpenInNewWindow {
+    pub location: TabLocation,
+}
+
 /// New tab at the end of a pane, on the folder it shows.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = tab, no_json)]
@@ -94,6 +121,8 @@ macro_rules! activate {
 pub fn key_actions() -> Vec<KeyAction> {
     use Category::TabsAndPanes as C;
     vec![
+        KeyAction::new::<NewWindow>("window.new", "New window", C).mac(&["cmd-n"]),
+        KeyAction::new::<CloseWindow>("window.close", "Close window", C).mac(&["cmd-shift-w"]),
         KeyAction::new::<NewTab>("tab.new", "New tab", C).mac(&["cmd-t"]),
         KeyAction::new::<CloseTab>("tab.close", "Close tab", C).mac(&["cmd-w"]),
         KeyAction::new::<NextTab>("tab.next", "Next tab", C)
@@ -106,6 +135,12 @@ pub fn key_actions() -> Vec<KeyAction> {
         KeyAction::new::<SplitRight>("pane.split", "Split: move tab to the right pane", C),
         KeyAction::new::<OpenFolderInNewTab>("tab.open_folder", "Open folder in new tab", C)
             .mac(&["cmd-enter"]),
+        KeyAction::new::<OpenFolderInNewWindow>(
+            "window.open_folder",
+            "Open folder in new window",
+            C,
+        )
+        .mac(&["cmd-shift-enter"]),
         KeyAction::with_builder("tab.select_1", "Select tab 1", C, activate!(0)).mac(&["ctrl-1"]),
         KeyAction::with_builder("tab.select_2", "Select tab 2", C, activate!(1)).mac(&["ctrl-2"]),
         KeyAction::with_builder("tab.select_3", "Select tab 3", C, activate!(2)).mac(&["ctrl-3"]),

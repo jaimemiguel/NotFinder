@@ -2,11 +2,12 @@
 //! Shortcuts" on the left; on the right the cut indicator and a summary of
 //! the active pane's active tab: the selection, or the item count with the
 //! folder's total size (spec 40 F12) or, at a drive's root, its free space
-//! (F13).
+//! (F13); in Icon view, then the slider for the icon size.
 //!
 //! Hooks for other areas: [`flash`] ("Copied 3 items"), [`set_cut_count`]
 //! (the ✂ pill while files are cut).
 
+mod icon_size;
 mod text;
 mod totals;
 
@@ -16,6 +17,7 @@ use gpui::{
     div, prelude::*, px, App, Context, Entity, Global, IntoElement, Keystroke, ParentElement,
     Render, SharedString, Styled, Subscription, Window,
 };
+use nf_i18n::tr;
 
 pub use text::{folder_status, summary, FolderExtra, SelectionCounts};
 
@@ -89,6 +91,7 @@ pub struct StatusBar {
     location: Option<TabLocation>,
     totals: totals::Totals,
     mount_cache: Option<(std::path::PathBuf, Option<(String, bool)>)>,
+    slider: icon_size::Slider,
     _observe: Option<Subscription>,
 }
 
@@ -159,14 +162,14 @@ impl StatusBar {
             return flash;
         }
         if matches!(self.location, Some(TabLocation::Settings)) {
-            return "Settings".into();
+            return tr("Settings").into();
         }
         let Some(listing) = self.listing.clone() else {
             return SharedString::default();
         };
         let listing = listing.read(cx);
         // Search results: "Searching…" / "N items found" (spec 40 F19).
-        if let Some(text) = listing.results_status() {
+        if let Some(text) = listing.results_status(cx) {
             return text.into();
         }
         let shows_items = listing.location().is_folder() || listing.location().is_results();
@@ -218,6 +221,7 @@ impl Render for StatusBar {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_flash = current_flash(cx).is_some();
         let text = self.summary_text(cx);
+        let slider = self.render_slider(cx);
         let theme = cx.theme().clone();
         let cut = cut_count(cx);
         let link_hover = theme.text;
@@ -225,7 +229,7 @@ impl Render for StatusBar {
             .id("status-shortcuts")
             .cursor_pointer()
             .hover(move |s| s.text_color(link_hover))
-            .child("F1 · Shortcuts")
+            .child(tr("F1 · Shortcuts"))
             .on_click(|_, window, cx| {
                 // Whatever F1 is bound to (the shortcut reference), once
                 // this click is handled.
@@ -252,13 +256,19 @@ impl Render for StatusBar {
         });
         let summary_el = if is_flash {
             div()
+                .min_w_0()
+                .truncate()
                 .px(px(8.))
                 .rounded(px(9.))
                 .bg(theme.accent.opacity(0.15))
                 .text_color(theme.accent)
                 .child(text)
         } else {
-            div().text_color(theme.text_muted).child(text)
+            div()
+                .min_w_0()
+                .truncate()
+                .text_color(theme.text_muted)
+                .child(text)
         };
         let mount_badge = self
             .mount_cache
@@ -295,5 +305,6 @@ impl Render for StatusBar {
             .child(div().flex_1())
             .children(pill)
             .child(summary_el)
+            .children(slider)
     }
 }

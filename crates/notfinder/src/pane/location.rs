@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use nf_core::vfs::Vfs;
+use nf_i18n::{tf, tr};
 
 #[derive(Clone)]
 #[allow(dead_code)] // Remote, SearchResults and Settings are created by their areas
@@ -94,6 +95,22 @@ impl TabLocation {
         }
     }
 
+    /// This place as a tab goes there: [`canonical`](Self::canonical), and
+    /// without the detour over the startup disk's link in `/Volumes`
+    /// (spec 25 "Go to Computer").
+    pub fn resolved(self, cx: &gpui::App) -> Self {
+        let direct = |path: &Path| crate::sidebar::direct_path(path, cx).into_owned();
+        match self {
+            TabLocation::Local(path) => TabLocation::Local(direct(&path)).canonical(),
+            TabLocation::DiskUsage(place) => TabLocation::DiskUsage(UsagePlace {
+                root: direct(&place.root),
+                path: direct(&place.path),
+            }),
+            TabLocation::Duplicates(root) => TabLocation::Duplicates(direct(&root)),
+            other => other,
+        }
+    }
+
     /// The Trash, or a folder in it (spec 40 F33).
     pub fn is_in_trash(&self) -> bool {
         match self {
@@ -144,7 +161,8 @@ impl TabLocation {
     }
 
     /// The tab chip title (spec 11): the folder name, "Macintosh HD" for the
-    /// disk root, the server name at a remote root.
+    /// disk root, the server name at a remote root. To show it, use
+    /// [`TabLocation::title_in`].
     pub fn title(&self, boot_volume_name: &str) -> String {
         match self {
             TabLocation::Local(path) if path == Path::new("/") => boot_volume_name.to_string(),
@@ -153,16 +171,18 @@ impl TabLocation {
                 remote.vfs.display_name()
             }
             TabLocation::Remote(remote) => nf_core::vfs::file_name(&remote.path).to_string(),
-            TabLocation::SearchResults(query) if query.find.is_some() => "Find Files".to_string(),
-            TabLocation::SearchResults(query) => format!("Search: {}", query.text),
-            TabLocation::Recents => "Recents".to_string(),
-            TabLocation::Trash => nf_core::trash::TRASH_LABEL.to_string(),
-            TabLocation::Settings => "⚙ Settings".to_string(),
+            TabLocation::SearchResults(query) if query.find.is_some() => {
+                tr("Find Files").to_string()
+            }
+            TabLocation::SearchResults(query) => tf!("Search: {}", query.text),
+            TabLocation::Recents => tr("Recents").to_string(),
+            TabLocation::Trash => tr(nf_core::trash::TRASH_LABEL).to_string(),
+            TabLocation::Settings => tr("⚙ Settings").to_string(),
             TabLocation::DiskUsage(place) => {
-                format!("Disk Usage: {}", place.name(boot_volume_name))
+                tf!("Disk Usage: {}", place.name(boot_volume_name))
             }
             TabLocation::Duplicates(root) => {
-                format!("Duplicates: {}", folder_name(root, boot_volume_name))
+                tf!("Duplicates: {}", folder_name(root, boot_volume_name))
             }
             TabLocation::Compare { left, right } => {
                 format!(
@@ -172,6 +192,12 @@ impl TabLocation {
                 )
             }
         }
+    }
+
+    /// The title with the user's names for saved searches (spec 40 F14).
+    pub fn title_in(&self, cx: &gpui::App) -> String {
+        crate::search::saved::name_of(self, cx)
+            .unwrap_or_else(|| self.title(&crate::sidebar::boot_volume_name(cx)))
     }
 
     /// The enclosing folder, if there is one (the Trash for a folder that

@@ -4,24 +4,28 @@
 //! in `workspace/panes.rs`.
 
 use gpui::EntityId;
+use nf_i18n::tr;
 
 use super::location::TabLocation;
 use crate::actions::chrome::{CopyFolderPath, RevealFolderInFinder};
-use crate::actions::tabs::{CloseOtherTabs, CloseTabAt, DuplicateTabAt, NewTab, NewTabIn};
+use crate::actions::tabs::{
+    CloseOtherTabs, CloseTabAt, DuplicateTabAt, NewTab, NewTabIn, SplitTabAt,
+};
 use crate::ui::menu_model::{tidy, MenuEntry};
 
 /// Right-click on a tab chip: New Tab, Duplicate Tab, Close Tab and (with
 /// more than one tab) Close Other Tabs.
 pub fn tab_menu(pane: EntityId, index: usize, tab_count: usize) -> Vec<MenuEntry> {
     let mut entries = vec![
-        MenuEntry::item("New Tab", NewTabIn { pane }),
-        MenuEntry::item("Duplicate Tab", DuplicateTabAt { pane, index }),
+        MenuEntry::item(tr("New Tab"), NewTabIn { pane }),
+        MenuEntry::item(tr("Duplicate Tab"), DuplicateTabAt { pane, index }),
+        MenuEntry::item("Split Pane", SplitTabAt { pane, index }),
         MenuEntry::Separator,
-        MenuEntry::item("Close Tab", CloseTabAt { pane, index }),
+        MenuEntry::item(tr("Close Tab"), CloseTabAt { pane, index }),
     ];
     if tab_count > 1 {
         entries.push(MenuEntry::item(
-            "Close Other Tabs",
+            tr("Close Other Tabs"),
             CloseOtherTabs { pane, index },
         ));
     }
@@ -32,11 +36,14 @@ pub fn tab_menu(pane: EntityId, index: usize, tab_count: usize) -> Vec<MenuEntry
 /// this Mac, Reveal in Finder. Acts on the active tab.
 pub fn path_bar_menu(location: &TabLocation) -> Vec<MenuEntry> {
     let mut entries = vec![
-        MenuEntry::item("New Tab", NewTab),
-        MenuEntry::item("Copy Path", CopyFolderPath),
+        MenuEntry::item(tr("New Tab"), NewTab),
+        MenuEntry::item(tr("Copy Path"), CopyFolderPath),
     ];
     if location.local_path().is_some() {
-        entries.push(MenuEntry::item("Reveal in Finder", RevealFolderInFinder));
+        entries.push(MenuEntry::item(
+            tr("Reveal in Finder"),
+            RevealFolderInFinder,
+        ));
     }
     entries
 }
@@ -44,12 +51,15 @@ pub fn path_bar_menu(location: &TabLocation) -> Vec<MenuEntry> {
 /// Actions for the current folder (click on its breadcrumb segment), used
 /// until the command palette offers its folder actions.
 pub fn folder_actions_menu(location: &TabLocation) -> Vec<MenuEntry> {
-    let mut entries = vec![MenuEntry::item("Copy Path", CopyFolderPath)];
+    let mut entries = vec![MenuEntry::item(tr("Copy Path"), CopyFolderPath)];
     if location.local_path().is_some() {
-        entries.push(MenuEntry::item("Reveal in Finder", RevealFolderInFinder));
+        entries.push(MenuEntry::item(
+            tr("Reveal in Finder"),
+            RevealFolderInFinder,
+        ));
     }
     entries.push(MenuEntry::Separator);
-    entries.push(MenuEntry::item("Open in New Tab", NewTab));
+    entries.push(MenuEntry::item(tr("Open in New Tab"), NewTab));
     tidy(entries)
 }
 
@@ -78,13 +88,14 @@ mod tests {
         let pane = some_entity_id();
         assert_eq!(
             labels(&tab_menu(pane, 0, 1)),
-            ["New Tab", "Duplicate Tab", "-", "Close Tab"]
+            ["New Tab", "Duplicate Tab", "Split Pane", "-", "Close Tab"]
         );
         assert_eq!(
             labels(&tab_menu(pane, 1, 3)),
             [
                 "New Tab",
                 "Duplicate Tab",
+                "Split Pane",
                 "-",
                 "Close Tab",
                 "Close Other Tabs"

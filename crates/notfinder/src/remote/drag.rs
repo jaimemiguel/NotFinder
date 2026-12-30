@@ -18,6 +18,7 @@ use gpui::{
     div, prelude::*, px, App, Context, Div, ExternalPaths, IntoElement, Render, Stateful, Window,
 };
 use nf_core::vfs;
+use nf_i18n::tr;
 
 use super::transfer::{self, RemoteItems};
 use crate::listing::Listing;
@@ -58,7 +59,7 @@ impl Render for DragPreview {
 fn drag_label(names: &[String]) -> String {
     match names {
         [one] => one.clone(),
-        many => format!("{} items", many.len()),
+        many => nf_core::ops::journal::items(many.len()),
     }
 }
 
@@ -149,7 +150,7 @@ pub fn drop_mac_files(
 ) {
     match target {
         Some(TabLocation::Remote(dest)) => upload(paths, dest, window, cx),
-        _ => crate::notices::show(cx, "Files can\u{2019}t be dropped here."),
+        _ => crate::notices::show(cx, tr("Files can\u{2019}t be dropped here.")),
     }
 }
 
@@ -164,8 +165,12 @@ fn upload(paths: Vec<PathBuf>, dest: RemoteLocation, window: &mut Window, cx: &m
     if paths.is_empty() {
         return;
     }
+    if crate::drop_stack::store::drag(cx).is_some() {
+        crate::notices::show(cx, tr(crate::drop_stack::NOT_TO_REMOTE));
+        return;
+    }
     if transfer::is_phone_root(&dest) {
-        crate::notices::show(cx, transfer::PHONE_ROOT);
+        crate::notices::show(cx, tr(transfer::PHONE_ROOT));
         return;
     }
     // Never a remote item's stand-in path (those are dragged in-app).

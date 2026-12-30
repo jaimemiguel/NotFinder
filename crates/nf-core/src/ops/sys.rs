@@ -4,26 +4,30 @@
 //!
 //! Everything here blocks; call it from a background thread.
 
-use std::ffi::{c_char, c_int, c_void, CString};
+use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use nf_i18n::{language, tr, Language};
 
 /// `clonefile` flags (sys/clonefile.h).
 const CLONE_NOFOLLOW: u32 = 0x0001;
+/// Where macOS notes which app made an item. Only the system can change it.
+const PROVENANCE: &[u8] = b"com.apple.provenance";
 
 /// A path as a C string; an embedded NUL is rejected with a message.
 pub fn c_path(path: &Path) -> io::Result<CString> {
     CString::new(path.as_os_str().as_bytes()).map_err(|_| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "the path contains an invalid character",
+            tr("the path contains an invalid character"),
         )
     })
 }
 
-fn check(rc: c_int) -> io::Result<()> {
+pub(super) fn check(rc: c_int) -> io::Result<()> {
     if rc == 0 {
         Ok(())
     } else {
@@ -115,6 +119,11 @@ extern "C" fn copy_callback(
     _dst: *const c_char,
     ctx: *mut c_void,
 ) -> c_int {
+    if what == libc::COPYFILE_COPY_DATA && stage == libc::COPYFILE_ERR {
+        // "Continue" would repeat the failed write, on a full disk forever.
+        // Quitting keeps `errno`, so `copyfile` returns the real error.
+        return libc::COPYFILE_QUIT;
+    }
     if what != libc::COPYFILE_COPY_DATA || stage != libc::COPYFILE_PROGRESS || ctx.is_null() {
         return libc::COPYFILE_CONTINUE;
     }
@@ -193,20 +202,72 @@ pub fn copy_file(from: &Path, to: &Path, on_bytes: &mut dyn FnMut(u64) -> bool) 
     }
 }
 
+/// Leaves `com.apple.provenance` out of a metadata copy.
+extern "C" fn skip_provenance(
+    what: c_int,
+    stage: c_int,
+    state: libc::copyfile_state_t,
+    _src: *const c_char,
+    _dst: *const c_char,
+    _ctx: *mut c_void,
+) -> c_int {
+    if what != libc::COPYFILE_COPY_XATTR || stage != libc::COPYFILE_START {
+        return libc::COPYFILE_CONTINUE;
+    }
+    let mut name: *const c_char = std::ptr::null();
+    // SAFETY: `state` is the live copyfile state; XATTRNAME writes a pointer
+    // to a string that lives until the callback returns.
+    let is_provenance = unsafe {
+        libc::copyfile_state_get(
+            state,
+            libc::COPYFILE_STATE_XATTRNAME as u32,
+            &mut name as *mut *const c_char as *mut c_void,
+        ) == 0
+            && !name.is_null()
+            && CStr::from_ptr(name).to_bytes() == PROVENANCE
+    };
+    if is_provenance {
+        libc::COPYFILE_SKIP
+    } else {
+        libc::COPYFILE_CONTINUE
+    }
+}
+
 /// Copy a folder's own metadata (mode, flags, extended attributes, ACLs)
 /// onto an existing folder, then its dates.
+///
+/// `com.apple.provenance` is left out. macOS keeps it itself and may have
+/// given the new folder its own already. SMB servers refuse to overwrite an
+/// attribute of a hidden item ("permission denied"), and every folder with a
+/// leading dot is hidden there, including the staging folder.
 pub fn copy_dir_metadata(from: &Path, to: &Path, meta: &std::fs::Metadata) -> io::Result<()> {
     let (f, t) = (c_path(from)?, c_path(to)?);
-    // SAFETY: valid paths, no state.
-    let rc = unsafe {
-        libc::copyfile(
+    // SAFETY: valid paths; the state is freed below and the callback needs
+    // no context.
+    unsafe {
+        let state = libc::copyfile_state_alloc();
+        let callback: extern "C" fn(
+            c_int,
+            c_int,
+            libc::copyfile_state_t,
+            *const c_char,
+            *const c_char,
+            *mut c_void,
+        ) -> c_int = skip_provenance;
+        libc::copyfile_state_set(
+            state,
+            libc::COPYFILE_STATE_STATUS_CB as u32,
+            callback as *const c_void,
+        );
+        let result = check(libc::copyfile(
             f.as_ptr(),
             t.as_ptr(),
-            std::ptr::null_mut(),
+            state,
             libc::COPYFILE_METADATA | libc::COPYFILE_NOFOLLOW,
-        )
-    };
-    check(rc)?;
+        ));
+        libc::copyfile_state_free(state);
+        result?;
+    }
     set_times(to, meta)?;
     set_created(to, meta);
     Ok(())
@@ -302,61 +363,6 @@ fn unlocked(path: &Path, change: impl FnOnce() -> io::Result<()>) -> io::Result<
     result
 }
 
-/// True for errors that mean "this volume has no `F_FULLFSYNC`" (network
-/// file systems such as `smbfs` answer `ENOTSUP`), as opposed to a real
-/// failure to write the data, which must never be hidden.
-fn full_fsync_unsupported(err: &io::Error) -> bool {
-    matches!(
-        err.raw_os_error(),
-        Some(libc::ENOTSUP) | Some(libc::EINVAL) | Some(libc::ENOTTY) | Some(libc::ENOSYS)
-    )
-}
-
-/// Flush `fd` as hard as its volume allows: `F_FULLFSYNC` (the data is on
-/// the medium, not just in the drive's cache), and only where the volume
-/// doesn't support that, POSIX `fsync(2)`. Any other error is returned.
-fn flush_fd(fd: std::os::fd::RawFd) -> io::Result<()> {
-    loop {
-        // SAFETY: `fd` is a valid open descriptor owned by the caller.
-        if unsafe { libc::fcntl(fd, libc::F_FULLFSYNC) } == 0 {
-            return Ok(());
-        }
-        // Read errno right away, before anything else can change it.
-        let err = io::Error::last_os_error();
-        if err.kind() == io::ErrorKind::Interrupted {
-            continue;
-        }
-        if !full_fsync_unsupported(&err) {
-            return Err(err);
-        }
-        break;
-    }
-    loop {
-        // SAFETY: as above.
-        match check(unsafe { libc::fsync(fd) }) {
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            other => return other,
-        }
-    }
-}
-
-/// fsync a file or folder with a full flush where the volume supports it.
-///
-/// `File::sync_all()` would do `F_FULLFSYNC` only and fail with `ENOTSUP`
-/// ("operation not supported") on network volumes such as `smbfs`, which
-/// made every move onto an SMB share fail after the copy was written.
-pub fn fsync(path: &Path) -> io::Result<()> {
-    use std::os::fd::AsRawFd;
-    let file = std::fs::File::open(path)?;
-    flush_fd(file.as_raw_fd())
-}
-
-/// A full barrier on `dir`: `F_FULLFSYNC` (data really on the medium),
-/// falling back to `fsync(2)` where the volume doesn't support it.
-pub fn full_fsync(dir: &Path) -> io::Result<()> {
-    fsync(dir)
-}
-
 /// True if a process with this id is running.
 pub fn pid_alive(pid: u32) -> bool {
     // SAFETY: signal 0 only checks for existence.
@@ -364,78 +370,8 @@ pub fn pid_alive(pid: u32) -> bool {
     rc == 0 || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
-/// Remove `path` and everything in it, even folders that have become
-/// read-only (they get owner permissions back first). Never follows
-/// symlinks. Used to clean up staging items and for Delete Immediately.
-pub fn remove_tree(path: &Path) -> io::Result<()> {
-    remove_tree_with(path, &mut LockedItems::Fail)
-}
-
-/// [`remove_tree`], except that locked items (Finder's Locked, the
-/// `uchg` flag) and everything in a locked folder stay: their paths are
-/// added to `locked`, and the folders that still hold them stay too.
-pub fn remove_tree_except_locked(path: &Path, locked: &mut Vec<PathBuf>) -> io::Result<()> {
-    remove_tree_with(path, &mut LockedItems::Keep(locked))
-}
-
-/// [`remove_tree`] that unlocks locked items first. Only for items the
-/// user agreed to delete although they are locked.
-pub fn remove_tree_unlocking(path: &Path) -> io::Result<()> {
-    remove_tree_with(path, &mut LockedItems::Unlock)
-}
-
-/// What [`remove_tree_with`] does with a locked item.
-enum LockedItems<'a> {
-    /// Try to delete it anyway (and fail).
-    Fail,
-    Keep(&'a mut Vec<PathBuf>),
-    Unlock,
-}
-
-impl LockedItems<'_> {
-    fn kept(&self) -> usize {
-        match self {
-            LockedItems::Keep(list) => list.len(),
-            LockedItems::Fail | LockedItems::Unlock => 0,
-        }
-    }
-}
-
-fn remove_tree_with(path: &Path, locked: &mut LockedItems) -> io::Result<()> {
-    let meta = std::fs::symlink_metadata(path)?;
-    if flags_lock(&meta) {
-        match locked {
-            LockedItems::Keep(list) => {
-                list.push(path.to_path_buf());
-                return Ok(());
-            }
-            LockedItems::Unlock => unlock(path)?,
-            LockedItems::Fail => {}
-        }
-    }
-    if !meta.is_dir() {
-        return std::fs::remove_file(path);
-    }
-    if meta.permissions().mode() & 0o700 != 0o700 {
-        let mode = meta.permissions().mode() | 0o700;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))?;
-    }
-    let kept_before = locked.kept();
-    let mut first_error = None;
-    for child in std::fs::read_dir(path)? {
-        let child = child?;
-        if let Err(e) = remove_tree_with(&child.path(), locked) {
-            first_error.get_or_insert(e);
-        }
-    }
-    match first_error {
-        Some(e) => Err(e),
-        None if locked.kept() > kept_before => Ok(()),
-        None => std::fs::remove_dir(path),
-    }
-}
-
-fn flags_lock(meta: &std::fs::Metadata) -> bool {
+/// True if the `uchg` flag is set.
+pub(super) fn flags_lock(meta: &std::fs::Metadata) -> bool {
     std::os::macos::fs::MetadataExt::st_flags(meta) & libc::UF_IMMUTABLE != 0
 }
 
@@ -457,7 +393,7 @@ pub fn unlock(path: &Path) -> io::Result<()> {
 /// refused it.
 pub fn reason_at(err: &io::Error, path: &Path) -> String {
     if err.kind() == io::ErrorKind::PermissionDenied && is_locked(path) {
-        "it is locked".into()
+        tr("it is locked").into()
     } else {
         reason(err)
     }
@@ -528,20 +464,30 @@ pub fn device_of(path: &Path) -> io::Result<u64> {
 /// A short reason for an error, as used in messages ("permission denied").
 pub fn reason(err: &io::Error) -> String {
     match err.raw_os_error() {
-        Some(libc::EACCES) | Some(libc::EPERM) => "permission denied".into(),
-        Some(libc::EEXIST) => "an item with that name already exists".into(),
-        Some(libc::ENOENT) => "it no longer exists".into(),
-        Some(libc::ENOSPC) => "the disk is full".into(),
-        Some(libc::EROFS) => "the disk is read-only".into(),
-        Some(libc::ENAMETOOLONG) => "the name is too long".into(),
-        Some(libc::EBUSY) => "it is in use".into(),
-        _ if err.kind() == io::ErrorKind::Interrupted => "cancelled".into(),
+        Some(libc::EACCES) | Some(libc::EPERM) => tr("permission denied").into(),
+        Some(libc::EEXIST) => tr("an item with that name already exists").into(),
+        Some(libc::ENOENT) => tr("it no longer exists").into(),
+        Some(libc::ENOSPC) => tr("the disk is full").into(),
+        Some(libc::EROFS) => tr("the disk is read-only").into(),
+        Some(libc::ENAMETOOLONG) => tr("the name is too long").into(),
+        Some(libc::EBUSY) => tr("it is in use").into(),
+        // The system's own words, here so that they can be translated.
+        Some(libc::EIO) => tr("input/output error").into(),
+        Some(libc::EINVAL) => tr("invalid argument").into(),
+        Some(libc::ENOTSUP) => tr("operation not supported").into(),
+        Some(libc::ENOTEMPTY) => tr("directory not empty").into(),
+        Some(libc::ETIMEDOUT) => tr("operation timed out").into(),
+        Some(libc::EHOSTDOWN) => tr("host is down").into(),
+        Some(libc::EHOSTUNREACH) => tr("no route to host").into(),
+        _ if err.kind() == io::ErrorKind::Interrupted => tr("cancelled").into(),
         _ => {
             let text = err.to_string();
             // "Permission denied (os error 13)" → "Permission denied"
             let text = text.split(" (os error").next().unwrap_or(&text);
             let mut chars = text.chars();
             match chars.next() {
+                // German nouns keep their capital.
+                _ if language() != Language::ENGLISH => text.to_string(),
                 Some(c) => c.to_lowercase().chain(chars).collect(),
                 None => text.to_string(),
             }
@@ -555,25 +501,21 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn only_missing_barrier_support_allows_the_fsync_fallback() {
-        for code in [libc::ENOTSUP, libc::EINVAL, libc::ENOTTY, libc::ENOSYS] {
-            assert!(full_fsync_unsupported(&io::Error::from_raw_os_error(code)));
-        }
-        // Real write failures must surface, never fall back.
-        for code in [libc::EIO, libc::ENOSPC, libc::EACCES, libc::EBADF] {
-            assert!(!full_fsync_unsupported(&io::Error::from_raw_os_error(code)));
-        }
-    }
-
-    #[test]
-    fn files_and_folders_can_be_flushed() {
+    fn folder_metadata_keeps_other_extended_attributes() {
+        use crate::xattr::{get, set, Links};
         let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("a.txt");
-        fs::write(&file, "data").unwrap();
-        fsync(&file).unwrap();
-        fsync(dir.path()).unwrap();
-        full_fsync(dir.path()).unwrap();
-        assert!(fsync(&dir.path().join("missing")).is_err());
+        let (from, to) = (dir.path().join("from"), dir.path().join(".to"));
+        fs::create_dir(&from).unwrap();
+        fs::create_dir(&to).unwrap();
+        fs::set_permissions(&from, fs::Permissions::from_mode(0o750)).unwrap();
+        set(&from, c"nf.note", b"hello").unwrap();
+        let meta = fs::symlink_metadata(&from).unwrap();
+        copy_dir_metadata(&from, &to, &meta).unwrap();
+        let note = get(&to, c"nf.note", Links::Keep).unwrap();
+        assert_eq!(note.as_deref(), Some(&b"hello"[..]));
+        let copy = fs::symlink_metadata(&to).unwrap();
+        assert_eq!(copy.permissions().mode() & 0o777, 0o750);
+        assert_eq!(copy.mtime_nsec(), meta.mtime_nsec());
     }
 
     /// A file locked the way Finder's Get Info → Locked does it.
@@ -607,28 +549,6 @@ mod tests {
         assert_eq!(reason_at(&err, &file), "it is locked");
         unlock(&file).unwrap();
         assert_eq!(reason_at(&err, &file), reason(&err));
-    }
-
-    #[test]
-    fn removing_a_tree_keeps_locked_items() {
-        let dir = tempfile::tempdir().unwrap();
-        let top = dir.path().join("top");
-        fs::create_dir_all(top.join("sub")).unwrap();
-        fs::create_dir_all(top.join("locked dir")).unwrap();
-        fs::write(top.join("plain"), "x").unwrap();
-        fs::write(top.join("sub/locked"), "x").unwrap();
-        fs::write(top.join("locked dir/inside"), "x").unwrap();
-        lock(&top.join("sub/locked"));
-        lock(&top.join("locked dir"));
-        let mut locked = Vec::new();
-        remove_tree_except_locked(&top, &mut locked).unwrap();
-        locked.sort();
-        assert_eq!(locked, vec![top.join("locked dir"), top.join("sub/locked")]);
-        assert!(!top.join("plain").exists());
-        assert!(top.join("sub/locked").exists());
-        assert!(top.join("locked dir/inside").exists());
-        remove_tree_unlocking(&top).unwrap();
-        assert!(!top.exists());
     }
 
     #[test]
@@ -692,6 +612,25 @@ mod tests {
         assert!(seen <= 3_000_000);
     }
 
+    /// On a full disk a copy once went on forever, without an error: after a
+    /// failed write, "continue" makes `copyfile` try the same write again.
+    #[test]
+    fn a_failed_write_ends_the_copy() {
+        let answer = |what, stage| {
+            let (state, path) = (std::ptr::null_mut(), std::ptr::null());
+            copy_callback(what, stage, state, path, path, std::ptr::null_mut())
+        };
+        assert_eq!(
+            answer(libc::COPYFILE_COPY_DATA, libc::COPYFILE_ERR),
+            libc::COPYFILE_QUIT
+        );
+        // An attribute the other disk can't keep doesn't fail the copy.
+        assert_eq!(
+            answer(libc::COPYFILE_COPY_XATTR, libc::COPYFILE_ERR),
+            libc::COPYFILE_CONTINUE
+        );
+    }
+
     #[test]
     fn a_creation_date_can_be_passed_on() {
         use std::os::macos::fs::MetadataExt as _;
@@ -709,17 +648,6 @@ mod tests {
         let meta = fs::metadata(&new).unwrap();
         assert_eq!(meta.st_birthtime(), 1_500_000_000);
         assert_eq!(meta.st_birthtime_nsec(), 5);
-    }
-
-    #[test]
-    fn remove_tree_handles_read_only_folders() {
-        let dir = tempfile::tempdir().unwrap();
-        let top = dir.path().join("top");
-        fs::create_dir_all(top.join("inner")).unwrap();
-        fs::write(top.join("inner/f"), "x").unwrap();
-        fs::set_permissions(top.join("inner"), fs::Permissions::from_mode(0o500)).unwrap();
-        remove_tree(&top).unwrap();
-        assert!(!top.exists());
     }
 
     #[test]

@@ -12,7 +12,7 @@
 //!   separated by `;`, each logged: `page:<General|Keybinds|Customization>`,
 //!   `section:<n>`, `search:<query>` (type into the search field),
 //!   `record:<action id>` (click that shortcut chip),
-//!   `hex:<background|text|hover|row|alternate-row|menu-background|menu-text>`
+//!   `hex:<background|sidebar|text|hover|row|alternate-row|menu-background|menu-text>`
 //!   (click that field), `preset:<name>` (click a preset card), `key:<keystroke>` (a key
 //!   press in the Settings view's window, GPUI syntax), `open:` (⌘, outside
 //!   a main window), `reopen:` (close the Settings window and open it again,
@@ -48,6 +48,7 @@ enum Step {
 fn hex_target(name: &str) -> Option<HexTarget> {
     Some(match name {
         "background" => HexTarget::Background,
+        "sidebar" => HexTarget::Sidebar,
         "text" => HexTarget::Text,
         "hover" => HexTarget::Hover,
         "row" => HexTarget::Row,
@@ -125,10 +126,7 @@ fn with_view(
 fn run_step(step: &Step, cx: &mut App) -> bool {
     match step {
         Step::Page(name) => {
-            let Some(page) = Page::ALL
-                .into_iter()
-                .find(|p| p.title().eq_ignore_ascii_case(name))
-            else {
+            let Some(page) = Page::named(name) else {
                 return false;
             };
             with_view(cx, |view, _, cx| {
@@ -144,8 +142,7 @@ fn run_step(step: &Step, cx: &mut App) -> bool {
             view.update(cx, |v, cx| {
                 v.search
                     .update(cx, |input, cx| input.set_text(query.clone(), cx));
-                v.query = query.clone();
-                cx.notify();
+                v.set_query(query.clone(), cx);
             });
             true
         }),
@@ -198,7 +195,7 @@ fn run_step(step: &Step, cx: &mut App) -> bool {
                 let section = view.section.map(|s| s.to_string()).unwrap_or_default();
                 std::env::set_var(
                     "NF_SETTINGS_PAGE",
-                    format!("{}:{section}", view.page.title()),
+                    format!("{}:{section}", view.page.name()),
                 );
             }
             super::window::close_window(cx);

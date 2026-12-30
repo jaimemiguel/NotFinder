@@ -16,12 +16,17 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
+use nf_i18n::{quoted, tf, tr, tr_in};
+
 use super::copy::{copy_item, sweep_stale_staging, CopyContext};
 use super::fingerprint::{fingerprint, Fingerprint};
+use super::flush;
 use super::naming;
 use super::progress::{walk_size, CancelToken, Progress};
+use super::remove::remove_tree;
 use super::sys::{self, Identity, Snapshot};
 use super::trash::Trash;
+use crate::format::format_count;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -94,17 +99,26 @@ pub struct Outcome {
     pub replaced: Vec<Replaced>,
     /// Everything that was skipped or failed, as readable messages.
     pub problems: Vec<String>,
+    /// The sources that a problem kept from arriving.
+    pub failed: Vec<PathBuf>,
     pub cancelled: bool,
 }
 
-fn quoted(name: &str) -> String {
-    format!("“{name}”")
+impl Outcome {
+    /// Add what the next transfer of the same operation did.
+    pub fn append(&mut self, next: Outcome) {
+        self.placed.extend(next.placed);
+        self.replaced.extend(next.replaced);
+        self.problems.extend(next.problems);
+        self.failed.extend(next.failed);
+        self.cancelled |= next.cancelled;
+    }
 }
 
 fn verb(mode: Mode) -> &'static str {
     match mode {
-        Mode::Copy => "copy",
-        Mode::Move => "move",
+        Mode::Copy => tr_in("can't …", "copy"),
+        Mode::Move => tr_in("can't …", "move"),
     }
 }
 
@@ -124,10 +138,11 @@ pub fn run(req: &Request, trash: &dyn Trash, progress: &Progress, cancel: &Cance
     let dest_canon = match fs::metadata(&req.dest) {
         Ok(meta) if meta.is_dir() => fs::canonicalize(&req.dest).unwrap_or(req.dest.clone()),
         _ => {
-            out.problems.push(format!(
+            out.problems.push(tf!(
                 "The destination folder {} no longer exists",
                 quoted(&crate::entry::display_name(&req.dest))
             ));
+            out.failed = req.items.iter().map(|i| i.source.clone()).collect();
             return out;
         }
     };
@@ -146,7 +161,11 @@ pub fn run(req: &Request, trash: &dyn Trash, progress: &Progress, cancel: &Cance
                 out.cancelled = true;
                 break;
             }
+            let before = (out.placed.len(), out.problems.len());
             transfer_item(req, item, &dest_canon, trash, progress, cancel, &mut out);
+            if out.placed.len() == before.0 && out.problems.len() > before.1 {
+                out.failed.push(item.source.clone());
+            }
         }
         finished.store(true, Ordering::Relaxed);
     });
@@ -165,27 +184,26 @@ fn transfer_item(
     let source = &item.source;
     let Some(name) = source.file_name().map(|n| n.to_string_lossy().into_owned()) else {
         out.problems
-            .push(format!("Can't {} “{}”", verb(req.mode), source.display()));
+            .push(tf!("Can't {} “{}”", verb(req.mode), source.display()));
         return;
     };
     let meta = match fs::symlink_metadata(source) {
         Ok(meta) => meta,
         Err(_) => {
-            out.problems
-                .push(format!("{} no longer exists", quoted(&name)));
+            out.problems.push(tf!("{} no longer exists", quoted(&name)));
             return;
         }
     };
     let source_resolved = resolved(source).unwrap_or(source.clone());
     if meta.is_dir() && dest_canon.starts_with(&source_resolved) {
-        out.problems.push(format!(
+        out.problems.push(tf!(
             "Couldn't {} {}: a folder can't be {} into itself or its own subfolder",
             verb(req.mode),
             quoted(&name),
             if req.mode == Mode::Copy {
-                "copied"
+                tr_in("a folder can't be … into itself", "copied")
             } else {
-                "moved"
+                tr_in("a folder can't be … into itself", "moved")
             },
         ));
         return;
@@ -199,7 +217,7 @@ fn transfer_item(
         let existing = dest_canon.join(&name);
         if Identity::of(&target).ok() == Some(Identity::from_meta(&meta)) {
             out.problems
-                .push(format!("{} can't replace itself", quoted(&name)));
+                .push(tf!("{} can't replace itself", quoted(&name)));
             return;
         }
         if source_resolved.starts_with(&existing) {
@@ -207,7 +225,7 @@ fn transfer_item(
             if req.mode == Mode::Copy {
                 policy = NamePolicy::KeepBoth;
             } else {
-                out.problems.push(format!(
+                out.problems.push(tf!(
                     "{} wasn't moved: the item it would replace contains it",
                     quoted(&name)
                 ));
@@ -220,7 +238,7 @@ fn transfer_item(
                     in_trash,
                 }),
                 Err(e) => {
-                    out.problems.push(format!(
+                    out.problems.push(tf!(
                         "Couldn't move the existing {} to the Trash ({}), so it was left in place",
                         quoted(&name),
                         sys::reason(&e)
@@ -240,13 +258,21 @@ fn transfer_item(
             out.problems.extend(notes);
         }
         Err(TransferError::Cancelled) => out.cancelled = true,
-        Err(TransferError::Failed(message)) => out.problems.push(message),
+        Err(TransferError::Taken(message) | TransferError::Failed(message)) => {
+            out.problems.push(message)
+        }
     }
 }
 
 pub(crate) enum TransferError {
     Cancelled,
+    /// An item with the name is already there; the message says so.
+    Taken(String),
     Failed(String),
+}
+
+fn taken(name: &str) -> TransferError {
+    TransferError::Taken(tf!("{} already exists there", quoted(name)))
 }
 
 type ItemResult = Result<(Placed, Vec<String>), TransferError>;
@@ -265,7 +291,7 @@ fn failed_because(action: &str, name: &str, err: &io::Error, reason: String) -> 
     if err.kind() == io::ErrorKind::Interrupted {
         TransferError::Cancelled
     } else {
-        TransferError::Failed(format!("Couldn't {action} {}: {reason}", quoted(name)))
+        TransferError::Failed(tf!("Couldn't {action} {}: {reason}", quoted(name)))
     }
 }
 
@@ -298,7 +324,7 @@ fn publish(staging: &Path, dest: &Path, names: &[String]) -> io::Result<PathBuf>
 
 fn remove_staging(staging: &Path) {
     if sys::exists(staging) {
-        if let Err(e) = sys::remove_tree(staging) {
+        if let Err(e) = remove_tree(staging) {
             log::warn!("can't remove staging item {}: {e}", staging.display());
         }
     }
@@ -306,10 +332,9 @@ fn remove_staging(staging: &Path) {
 
 fn special_note(name: &str, skipped: usize) -> Option<String> {
     (skipped > 0).then(|| {
-        format!(
-            "Left out {} special file{} (sockets, pipes or devices) in {}",
-            skipped,
-            if skipped == 1 { "" } else { "s" },
+        tf!(
+            "Left out {} (sockets, pipes or devices) in {}",
+            format_count(skipped, tr("special file"), tr("special files")),
             quoted(name)
         )
     })
@@ -348,13 +373,13 @@ pub(crate) fn copy_named(
     let staging = dest.join(naming::staging_name(name));
     if let Err(e) = copy_item(source, &staging, &ctx) {
         remove_staging(&staging);
-        return Err(failure("copy", name, &e));
+        return Err(failure(verb(Mode::Copy), name, &e));
     }
     let published = match publish(&staging, dest, names) {
         Ok(path) => path,
         Err(e) => {
             remove_staging(&staging);
-            return Err(failure("copy", name, &e));
+            return Err(failure(verb(Mode::Copy), name, &e));
         }
     };
     let placed = Placed {
@@ -397,13 +422,10 @@ pub(crate) fn move_item(
             Err(e) if e.raw_os_error() == Some(libc::EXDEV) => {
                 return move_across(source, meta, dest, name, policy, progress, cancel)
             }
-            Err(e) => return Err(failure_at("move", source, &e)),
+            Err(e) => return Err(failure_at(verb(Mode::Move), source, &e)),
         }
     }
-    Err(TransferError::Failed(format!(
-        "{} already exists there",
-        quoted(name)
-    )))
+    Err(taken(name))
 }
 
 fn move_across(
@@ -428,7 +450,7 @@ fn move_across(
     let staging = dest.join(naming::staging_name(name));
     if let Err(e) = copy_item(source, &staging, &ctx) {
         remove_staging(&staging);
-        return Err(failure("move", &display, &e));
+        return Err(failure(verb(Mode::Move), &display, &e));
     }
     let names = names_for(name, meta.is_dir(), policy, Mode::Move);
     let published = match publish(&staging, dest, &names) {
@@ -436,12 +458,9 @@ fn move_across(
         Err(e) => {
             remove_staging(&staging);
             if e.kind() == io::ErrorKind::AlreadyExists {
-                return Err(TransferError::Failed(format!(
-                    "{} already exists there",
-                    quoted(name)
-                )));
+                return Err(taken(name));
             }
-            return Err(failure("move", &display, &e));
+            return Err(failure(verb(Mode::Move), &display, &e));
         }
     };
     let mut notes: Vec<String> = special_note(name, skipped.load(Ordering::Relaxed))
@@ -455,8 +474,8 @@ fn move_across(
         };
         Ok((placed, notes))
     };
-    if let Err(e) = sys::full_fsync(dest) {
-        notes.push(format!(
+    if let Err(e) = flush::full_fsync(dest) {
+        notes.push(tf!(
             "Couldn't flush the copy of {} to the disk ({}), so the original was kept",
             quoted(&display),
             sys::reason(&e)
@@ -466,18 +485,17 @@ fn move_across(
     let records = record.into_inner().expect("record lock");
     let removal = remove_sources(source, records);
     if removal.changed > 0 {
-        notes.push(format!(
+        notes.push(tf!(
             "{} changed during the move; kept the original",
             quoted(&display)
         ));
     }
     if let Some(first) = removal.errors.first() {
-        notes.push(format!(
-            "Moved {}, but cleaning up the original was incomplete: {} ({} error{})",
+        notes.push(tf!(
+            "Moved {}, but cleaning up the original was incomplete: {} ({})",
             quoted(&display),
             sys::reason(first),
-            removal.errors.len(),
-            if removal.errors.len() == 1 { "" } else { "s" }
+            format_count(removal.errors.len(), tr("error"), tr("errors"))
         ));
     }
     if !sys::exists(source) {

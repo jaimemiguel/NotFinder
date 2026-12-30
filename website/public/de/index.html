@@ -74,7 +74,7 @@
       <nav class="nav-links" aria-label="Hauptnavigation">
         <a href="#windows">Windows-Umsteiger</a>
         <a href="#terminal">Terminal</a>
-        <a href="#disk-usage">Disk Usage</a>
+        <a href="#disk-usage">Speicher</a>
         <a href="#features">Funktionen</a>
         <a href="#themes">Themes</a>
         <a href="#community">Community</a>
@@ -106,7 +106,7 @@
         </div>
         <p class="dl-note" data-dl-note role="status" hidden>NotFinder.dmg wird geladen. Öffne die Datei und zieh NotFinder in den Ordner „Programme“. <a href="#download">So geht die Installation</a></p>
         <p class="phone-note">NotFinder läuft auf deinem Mac. Öffne notfinder.app dort, um es herunterzuladen.</p>
-        <p class="meta"><a href="https://github.com/PendelinP/NotFinder/releases/latest"><span data-version>v0.1.8</span> Versionshinweise</a><span>Kostenlos und Open Source</span><span>Von Apple notarisiert</span><span>Universal für Apple Silicon &amp; Intel</span><span>macOS 12 oder neuer</span><span data-size>20 MB</span></p>
+        <p class="meta"><a href="https://github.com/PendelinP/NotFinder/releases/latest"><span data-version>v0.1.33</span> Versionshinweise</a><span>Kostenlos und Open Source</span><span>Von Apple notarisiert</span><span>Universal für Apple Silicon &amp; Intel</span><span>macOS 12 oder neuer</span><span data-size>23 MB</span></p>
       </div>
 
       <div class="wrap hero-shot">
@@ -148,12 +148,12 @@
           <thead><tr><th scope="col">Du kennst aus Windows</th><th scope="col">NotFinder</th></tr></thead>
           <tbody>
             <tr><th scope="row">Die Tastenkürzel des Explorers</th><td><h3>Eine Explorer-Tastenbelegung</h3><p>Return öffnet, <kbd>F2</kbd> benennt um, <kbd>Entf</kbd> (am MacBook fn + ⌫) legt in den Papierkorb, die Rückschritttaste <kbd>⌫</kbd> geht zurück, <kbd>F5</kbd> aktualisiert, und Ausschneiden + Einfügen verschiebt Dateien. Ein Schalter in den Einstellungen.</p></td></tr>
-            <tr><th scope="row">Den Ordnerbaum im Navigationsbereich</th><td><h3>Ein Ordnerbaum wie im Explorer</h3><p>Ein optionaler Baum in der Seitenleiste mit einem Bereich <b>This Mac</b>, der den offenen Ordner von selbst aufklappt.</p></td></tr>
+            <tr><th scope="row">Den Ordnerbaum im Navigationsbereich</th><td><h3>Ein Ordnerbaum wie im Explorer</h3><p>Ein optionaler Baum in der Seitenleiste mit einem Bereich <b>Dieser Mac</b>, der den offenen Ordner von selbst aufklappt.</p></td></tr>
             <tr><th scope="row">„Dieser PC“ mit allen Laufwerken</th><td><h3>Alle Laufwerke an einem Ort</h3><p>Die Systemplatte und jeder USB-Stick und jede externe Festplatte, jeweils mit einem Knopf zum Auswerfen.</p></td></tr>
-            <tr><th scope="row">„Netzwerk“ im Navigationsbereich</th><td><h3>Dein Netzwerk in der Seitenleiste</h3><p>Windows-PCs, NAS-Laufwerke und Macs in deinem Netzwerk erscheinen unter <b>Network</b>. Klick einen an, melde dich an, und seine freigegebenen Ordner öffnen sich in einem Tab.</p></td></tr>
+            <tr><th scope="row">„Netzwerk“ im Navigationsbereich</th><td><h3>Dein Netzwerk in der Seitenleiste</h3><p>Windows-PCs, NAS-Laufwerke und Macs in deinem Netzwerk erscheinen unter <b>Netzwerk</b>. Klick einen an, melde dich an, und seine freigegebenen Ordner öffnen sich in einem Tab.</p></td></tr>
             <tr><th scope="row">Das Android-Handy anstecken</th><td><h3>Android-Handys über USB</h3><p>Dein Handy erscheint unter Devices (MTP). Durchsuchen, in beide Richtungen kopieren, umbenennen, löschen. Ohne zusätzliche Software.</p></td></tr>
             <tr><th scope="row">Ersetzen / Überspringen / Beide behalten</th><td><h3>Ein echter Konfliktdialog</h3><p>Für jeden Namen, den es schon gibt. Ersetzen zerstört nie etwas: Die alte Datei landet im Papierkorb, und ein <kbd>⌘Z</kbd> holt sie zurück.</p></td></tr>
-            <tr><th scope="row">Den freien Speicher am Laufwerk</th><td><h3>Speicherplatz, wo du ihn brauchst</h3><p>Ganz oben auf einem Laufwerk zeigt die Statusleiste freien und gesamten Speicher, sonst die Größe des Ordners, und <a href="#disk-usage">Disk Usage</a> zeigt, was ihn füllt.</p></td></tr>
+            <tr><th scope="row">Den freien Speicher am Laufwerk</th><td><h3>Speicherplatz, wo du ihn brauchst</h3><p>Ganz oben auf einem Laufwerk zeigt die Statusleiste freien und gesamten Speicher, sonst die Größe des Ordners, und die <a href="#disk-usage">Speicherbelegung</a> zeigt, was ihn füllt.</p></td></tr>
             <tr><th scope="row">Die Adressleiste</th><td><h3>Der ganze Pfad, einen Klick entfernt</h3><p>Der vollständige Pfad steht in der Titelleiste. Ein Klick kopiert ihn.</p></td></tr>
             <tr><th scope="row">Die blaue Auswahl</th><td><h3>Auswahl in Windows-Blau</h3><p>Explorer-blaue Zeilen in jedem Theme, das keine eigene Auswahlfarbe mitbringt.</p></td></tr>
           </tbody>
@@ -173,7 +173,7 @@
             <li><kbd>⇧↩</kbd> öffnet <b>alle Treffer in einem eigenen Tab</b> mit sortierbaren Spalten</li>
             <li><kbd>⌘K</kbd> zeigt Aktionen für den markierten Treffer</li>
             <li>Jede Suche in der Seitenleiste sichern und mit einem Klick wieder aufrufen</li>
-            <li><b>Find Files</b> (<kbd>⌥⌘F</kbd>) durchsucht einen Ordner ohne Spotlight: nach Namensmuster, Text, Datum, Größe und sogar nach Bildmaßen</li>
+            <li><b>Dateien suchen</b> (<kbd>⌥⌘F</kbd>) durchsucht einen Ordner ohne Spotlight: nach Namensmuster, Text, Datum, Größe und sogar nach Bildmaßen</li>
           </ul>
         </div>
         <picture class="shot shot-strip">
@@ -201,9 +201,9 @@
           <li>Läuft im Hintergrund über deine Login-Shell, das Fenster bleibt also bedienbar, und <kbd>⌃C</kbd> bricht ab</li>
           <li>Die Liste aktualisiert sich, sobald ein Befehl fertig ist: Was <code>mkdir</code>, <code>git checkout</code> oder ein Build hinterlässt, ist sofort da</li>
           <li><kbd>Tab</kbd> vervollständigt Namen, <kbd>↑</kbd> <kbd>↓</kbd> holen frühere Befehle zurück</li>
-          <li>Du brauchst vim oder eine REPL? Rechtsklick › Services › <b>Open in Terminal</b>, iTerm, Ghostty, kitty, WezTerm, Warp oder Alacritty</li>
+          <li>Du brauchst vim oder eine REPL? Rechtsklick › Dienste › <b>In Terminal öffnen</b>, iTerm, Ghostty, kitty, WezTerm, Warp oder Alacritty</li>
         </ul>
-        <p class="term-how">Einschalten unter <b>View › Show/Hide Terminal Bar</b>. <b>Terminal history</b> in Settings › General behält die Ausgabe über dem Prompt.</p>
+        <p class="term-how">Einschalten unter <b>Darstellung › Terminalleiste ein-/ausblenden</b>. <b>Terminalverlauf</b> in Einstellungen › Allgemein behält die Ausgabe über dem Prompt.</p>
       </div>
     </section>
 
@@ -211,20 +211,20 @@
       <div class="wrap">
         <div class="section-head">
           <h2 id="disk-title">Sieh, was deinen Speicher füllt.</h2>
-          <p class="sub">Klick auf <b>Disk Usage</b> ganz oben unter Favorites. Dein Benutzerordner ist in Sekunden durchsucht und wird als Karte gezeichnet: Je größer das Rechteck, desto mehr Platz belegt es.</p>
+          <p class="sub">Klick auf <b>Speicherbelegung</b> ganz oben unter Favoriten. Dein Benutzerordner ist in Sekunden durchsucht und wird als Karte gezeichnet: Je größer das Rechteck, desto mehr Platz belegt es.</p>
         </div>
         <picture class="shot">
           <source srcset="/img/screenshot-disk-usage.webp" type="image/webp">
           <img src="/img/screenshot-disk-usage.png" width="1600" height="1000" loading="lazy"
-               alt="Die Ansicht Disk Usage von NotFinder: ein Benutzerordner als verschachtelte Rechtecke, so groß wie der Platz, den Movies, Pictures, Library, Developer und Downloads belegen, nach Art eingefärbt, darunter die größten Dateien mit Ort, Größe und wann sie zuletzt geöffnet wurden">
+               alt="Die Ansicht „Speicherbelegung“ von NotFinder: ein Benutzerordner als verschachtelte Rechtecke, so groß wie der Platz, den Movies, Pictures, Library, Developer und Downloads belegen, nach Art eingefärbt, darunter die größten Dateien mit Ort, Größe und wann sie zuletzt geöffnet wurden">
         </picture>
         <ul class="ticks ticks-cols">
           <li>Farben unterscheiden Videos, Fotos, Disk-Images und Entwickler-Ballast</li>
           <li>Doppelklick zoomt in einen Ordner, <kbd>⌘[</kbd> wieder heraus</li>
           <li>Die <b>größten Dateien</b> darin, mit Ort und wann du sie zuletzt geöffnet hast</li>
           <li><kbd>⌘⌫</kbd> legt eine in den Papierkorb, und die Karte schrumpft sofort; <kbd>⌘Z</kbd> holt sie zurück</li>
-          <li>Rechtsklick auf einen Ordner oder ein Laufwerk: <b>Show Disk Usage</b></li>
-          <li><b>Find Duplicates</b> listet identische Dateien auf und wählt für dich alle Kopien bis auf eine aus</li>
+          <li>Rechtsklick auf einen Ordner oder ein Laufwerk: <b>Speicherbelegung anzeigen</b></li>
+          <li><b>Duplikate finden</b> listet identische Dateien auf und wählt für dich alle Kopien bis auf eine aus</li>
         </ul>
       </div>
     </section>
@@ -233,13 +233,13 @@
       <div class="wrap">
         <div class="section-head">
           <h2 id="features-title">Alles, was der Finder hätte sein sollen.</h2>
-          <p class="sub">Tabs, geteilte Ansicht, ein richtiger Filter, Rückgängig für alles und jedes deiner Geräte, in einem schnellen, nativen Fenster.</p>
+          <p class="sub">Tabs, geteilte Ansicht, ein richtiger Filter, Rückgängig für alles und jedes deiner Geräte, in einer schnellen, nativen App.</p>
         </div>
 
         <div class="leads">
           <article class="lead-item">
-            <h3>Tabs und geteilte Ansicht</h3>
-            <p>Zieh einen Tab an den Rand, um das Fenster zu teilen, und dann Dateien von einer Seite auf die andere. Jeder Tab behält seinen eigenen Ordner, seine Darstellung und Sortierung.</p>
+            <h3>Tabs, geteilte Ansicht und Fenster</h3>
+            <p>Zieh einen Tab an den Rand, um das Fenster zu teilen, oder öffne mit <kbd>⌘N</kbd> ein weiteres. Dateien ziehst du von Seite zu Seite und von Fenster zu Fenster, und nach einem Neustart ist alles wieder da.</p>
           </article>
           <article class="lead-item">
             <h3>Alles in einer Liste</h3>
@@ -282,12 +282,32 @@
         <div class="yours">
           <div class="leads">
             <article class="lead-item">
+              <h3>Erst sammeln, dann ablegen</h3>
+              <p>Zieh Dateien aus beliebigen Ordnern auf den <b>Drop Stack</b> unten in der Seitenleiste, oder drück <kbd>⌘S</kbd>. Sie bleiben, wo sie sind, bis du weißt, wohin sie sollen.</p>
+            </article>
+            <article class="lead-item">
+              <h3>Alles auf einmal oder Gruppe für Gruppe</h3>
+              <p>Öffne den Zielordner und drück <kbd>⇧⌘V</kbd>, um alles dorthin zu verschieben. <kbd>⌃⌘V</kbd> verschiebt immer nur eine Gruppe, so kann jede in einen anderen Ordner. Ein <kbd>⌘Z</kbd> nimmt alles zurück, was du zusammen abgelegt hast.</p>
+            </article>
+          </div>
+          <picture class="shot shot-stack">
+            <source srcset="/img/screenshot-drop-stack-dark.webp" type="image/webp" media="(prefers-color-scheme: dark)">
+            <source srcset="/img/screenshot-drop-stack-light.webp" type="image/webp">
+            <img src="/img/screenshot-drop-stack-light.png" width="1440" height="700" loading="lazy"
+                 alt="NotFinder mit dem geöffneten Ordner Taxes 2026 und dem Drop Stack unten in der Seitenleiste: drei Gruppen von Dateien aus Downloads, Receipts und Desktop, darunter die Knöpfe Move here und Copy here">
+          </picture>
+          <p class="shot-note">Neun Dateien aus drei Ordnern warten auf den Umzug nach Taxes 2026. Verschoben ist noch nichts.</p>
+        </div>
+
+        <div class="yours">
+          <div class="leads">
+            <article class="lead-item">
               <h3>Deine Finder-Tags kommen mit</h3>
               <p>Es sind dieselben Tags wie im Finder, mit ihren Farben neben jedem Namen. Gib einer Datei mehrere, leg eigene an, sortier danach und nimm alles mit <kbd>⌘Z</kbd> zurück.</p>
             </article>
             <article class="lead-item">
               <h3>Alles da, wo du es willst</h3>
-              <p>Zieh Spalten, Favoriten und ganze Abschnitte der Seitenleiste in deine Reihenfolge. Blende Spalten für Tags, Aufnahmedatum, Bildmaße, Dauer oder Seitenzahl ein, und lass die Spaltendarstellung so breit werden wie der längste Name.</p>
+              <p>Zieh Spalten, Favoriten und ganze Abschnitte der Seitenleiste in deine Reihenfolge. Blende Spalten für Tags, Aufnahmedatum, Bildmaße, Dauer oder Seitenzahl ein. Ordner können sich ihre Darstellung merken: Fotos als Galerie, Downloads nach Datum.</p>
             </article>
           </div>
           <picture class="shot shot-tags">
@@ -309,7 +329,7 @@
             <p>Kopieren, verschieben und viele Dateien auf einmal umbenennen, alles mit Rückgängig. Nichts wird je stillschweigend überschrieben.</p>
             <div class="conflict" aria-hidden="true">
               <p><b>„Roadmap.md“</b> gibt es hier schon.</p>
-              <div class="conflict-btns"><span>Skip</span><span>Keep both</span><span class="primary">Replace</span></div>
+              <div class="conflict-btns"><span>Überspringen</span><span>Beide behalten</span><span class="primary">Ersetzen</span></div>
             </div>
           </article>
           <article class="group">
@@ -319,10 +339,10 @@
           </article>
           <article class="group">
             <h3>Erst sehen, dann öffnen</h3>
-            <p>Vorschau und Inspector für Bilder, PDFs, Code, Markdown, CSV, Archive, Audio und Video, dazu Get Info und Quick Look.</p>
+            <p>Vorschau und Inspector für Bilder, PDFs, Code, Markdown, CSV, Archive, Audio und Video, dazu Informationen und Quick Look.</p>
           </article>
         </div>
-        <p class="more">Außerdem eingebaut: Listen-, Symbol-, Spalten- und Galeriedarstellung, der Papierkorb in der Seitenleiste, die vertrauten Töne aus dem Finder, Skript-Aktionen, Quick Actions, gespeicherte Suchen und Wischen mit zwei Fingern. <a href="https://github.com/PendelinP/NotFinder#-features">Alle Funktionen im README (Englisch)</a></p>
+        <p class="more">Außerdem eingebaut: Listen-, Symbol-, Spalten- und Galeriedarstellung, der Papierkorb in der Seitenleiste, die vertrauten Töne aus dem Finder, Skript-Aktionen, Schnellaktionen, gesicherte Suchen, Lesezeichen mit eigenen Namen und Wischen mit zwei Fingern. <a href="https://github.com/PendelinP/NotFinder#-features">Alle Funktionen im README (Englisch)</a></p>
       </div>
     </section>
 
@@ -333,24 +353,24 @@
           <p class="sub">Catppuccin, Dracula, Nord, Gruvbox, Solarized, Tokyo Night, Finder Light und Dark und viele mehr, jedes Farbe für Farbe anpassbar. NotFinder kann dem Erscheinungsbild von macOS folgen, mit einem Theme für hell und einem für dunkel, und jede zweite Zeile schattieren, in den Farben des Themes oder in deinen eigenen.</p>
         </div>
         <div class="mock" data-mock aria-label="Vorschau von NotFinder im gewählten Theme" role="img">
-          <div class="mock-title"><i></i><i></i><i></i><span>/Users/you/Documents</span></div>
+          <div class="mock-title"><i></i><i></i><i></i><span>/Users/du/Documents</span></div>
           <div class="mock-body">
             <div class="mock-side">
-              <p>Favorites</p>
-              <span>Applications</span><span class="on">Documents</span><span>Downloads</span><span>Pictures</span>
-              <p>Devices</p>
-              <span>Macintosh HD</span><span>USB Stick</span>
+              <p>Favoriten</p>
+              <span>Programme</span><span class="on">Dokumente</span><span>Downloads</span><span>Bilder</span>
+              <p>Geräte</p>
+              <span>Macintosh HD</span><span>USB-Stick</span>
             </div>
             <div class="mock-main">
-              <div class="mock-tabs"><span class="on">Documents</span><span>Projects</span></div>
-              <div class="mock-head"><span>Name</span><span>Kind</span><span>Size</span></div>
-              <div class="mock-row"><span><i class="d"></i>Design</span><span>Folder</span><span>73.3 KB</span></div>
-              <div class="mock-row"><span><i class="d"></i>Invoices</span><span>Folder</span><span>105.3 KB</span></div>
-              <div class="mock-row hover"><span><i class="d"></i>Photos</span><span>Folder</span><span>859.9 KB</span></div>
-              <div class="mock-row"><span><i></i>budget-2026.csv</span><span>CSV File</span><span>65 B</span></div>
-              <div class="mock-row sel"><span><i></i>Roadmap.md</span><span>Text Document</span><span>366 B</span></div>
-              <div class="mock-row"><span><i></i>hello.rs</span><span>Source Code</span><span>86 B</span></div>
-              <div class="mock-status"><span>F1 · Shortcuts</span><span class="accent">1 of 6 selected</span></div>
+              <div class="mock-tabs"><span class="on">Dokumente</span><span>Projekte</span></div>
+              <div class="mock-head"><span>Name</span><span>Art</span><span>Größe</span></div>
+              <div class="mock-row"><span><i class="d"></i>Design</span><span>Ordner</span><span>73,3 KB</span></div>
+              <div class="mock-row"><span><i class="d"></i>Rechnungen</span><span>Ordner</span><span>105,3 KB</span></div>
+              <div class="mock-row hover"><span><i class="d"></i>Fotos</span><span>Ordner</span><span>859,9 KB</span></div>
+              <div class="mock-row"><span><i></i>budget-2026.csv</span><span>CSV-Datei</span><span>65 B</span></div>
+              <div class="mock-row sel"><span><i></i>Roadmap.md</span><span>Textdokument</span><span>366 B</span></div>
+              <div class="mock-row"><span><i></i>hello.rs</span><span>Quellcode</span><span>86 B</span></div>
+              <div class="mock-status"><span>F1 · Tastenkürzel</span><span class="accent">1 von 6 ausgewählt</span></div>
             </div>
           </div>
         </div>
@@ -364,7 +384,7 @@
         <div class="section-head section-head-row">
           <div>
             <h2 id="shortcuts-title">Nimm deine Tastenkürzel mit.</h2>
-            <p class="sub">Wähl die macOS-Belegung oder die Explorer-Belegung und leg danach in Settings › Keybinds alles so, wie du willst. Am Mac macht <kbd>⌘</kbd>, was Strg gemacht hat, und <kbd>⌥</kbd> ist Alt.</p>
+            <p class="sub">Wähl die macOS-Belegung oder die Explorer-Belegung und leg danach in Einstellungen › Tastenkürzel alles so, wie du willst. Am Mac macht <kbd>⌘</kbd>, was Strg gemacht hat, und <kbd>⌥</kbd> ist Alt.</p>
           </div>
           <div class="seg-wrap">
             <div class="seg" role="group" aria-label="Tastenbelegung">
@@ -385,10 +405,12 @@
           <div class="key-row"><span>Kopieren / Ausschneiden / Einfügen</span><span data-mac><kbd>⌘C</kbd> / <kbd>⌘X</kbd> / <kbd>⌘V</kbd></span><span data-win><kbd>⌘C</kbd> / <kbd>⌘X</kbd> / <kbd>⌘V</kbd></span></div>
           <div class="key-row"><span>Rückgängig / Wiederholen</span><span data-mac><kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd></span><span data-win><kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd></span></div>
           <div class="key-row"><span>Informationen</span><span data-mac><kbd>⌘I</kbd></span><span data-win><kbd>⌥Return</kbd> oder <kbd>⌘I</kbd></span></div>
-          <div class="key-row"><span>Vorschau / Quick Look</span><span data-mac><kbd>Leertaste</kbd> / <kbd>⇧Leertaste</kbd></span><span data-win><kbd>Leertaste</kbd> / <kbd>⇧Leertaste</kbd></span></div>
+          <div class="key-row"><span>Vorschau / Quick Look</span><span data-mac><kbd>⇧⌘P</kbd> / <kbd>Leertaste</kbd></span><span data-win><kbd>Leertaste</kbd> / <kbd>⇧Leertaste</kbd></span></div>
           <div class="key-row"><span>Aktualisieren</span><span data-mac><kbd>⌘R</kbd></span><span data-win><kbd>F5</kbd></span></div>
           <div class="key-row"><span>Pfad bearbeiten</span><span data-mac><kbd>⌘L</kbd> oder <kbd>⇧⌘G</kbd></span><span data-win><kbd>⌘L</kbd> oder <kbd>⇧⌘G</kbd></span></div>
           <div class="key-row"><span>Neuer Tab / Tab schließen</span><span data-mac><kbd>⌘T</kbd> / <kbd>⌘W</kbd></span><span data-win><kbd>⌘T</kbd> / <kbd>⌘W</kbd></span></div>
+          <div class="key-row"><span>Neues Fenster / Fenster schließen</span><span data-mac><kbd>⌘N</kbd> / <kbd>⇧⌘W</kbd></span><span data-win><kbd>⌘N</kbd> / <kbd>⇧⌘W</kbd></span></div>
+          <div class="key-row"><span>Auf den Drop Stack / Hierher verschieben</span><span data-mac><kbd>⌘S</kbd> / <kbd>⇧⌘V</kbd></span><span data-win><kbd>⌘S</kbd> / <kbd>⇧⌘V</kbd></span></div>
           <div class="key-row"><span>Unsichtbare Dateien zeigen</span><span data-mac><kbd>⇧⌘.</kbd></span><span data-win><kbd>⇧⌘.</kbd></span></div>
           <div class="key-row"><span>Alle Tastenkürzel</span><span data-mac><kbd>F1</kbd></span><span data-win><kbd>F1</kbd></span></div>
         </div>
@@ -430,7 +452,7 @@
       <div class="wrap">
         <div class="section-head">
           <h2 id="download-title">Drei Schritte, eine Minute.</h2>
-          <p class="sub">Eine Universal-App für Macs mit Apple Silicon und Intel, ab macOS 12. Die Oberfläche der App ist auf Englisch.</p>
+          <p class="sub">Eine Universal-App für Macs mit Apple Silicon und Intel, ab macOS 12. Die App spricht Deutsch und Englisch und richtet sich nach deinem Mac. Die Bilder auf dieser Seite zeigen sie auf Englisch.</p>
         </div>
 
         <ol class="steps">
@@ -491,7 +513,7 @@ cargo run</code></pre>
         </div>
 
         <aside class="status">
-          <p><b>Jung und schnell unterwegs.</b> Der Kern ist mit mehr als 700 Unit-Tests abgesichert, aber manches hat noch keine echte Hardware gesehen, vor allem Android-Handys, SFTP-Server und Trackpad-Gesten. Wenn etwas nicht funktioniert, <a href="https://github.com/PendelinP/NotFinder/issues/new?template=bug_report.yml">sag uns Bescheid</a>. Genau so wird es besser.</p>
+          <p><b>Jung und schnell unterwegs.</b> Der Kern ist mit mehr als 1.300 Unit-Tests abgesichert, aber manches hat noch keine echte Hardware gesehen, vor allem Android-Handys, SFTP-Server und Trackpad-Gesten. Wenn etwas nicht funktioniert, <a href="https://github.com/PendelinP/NotFinder/issues/new?template=bug_report.yml">sag uns Bescheid</a>. Genau so wird es besser.</p>
         </aside>
       </div>
     </section>
@@ -511,7 +533,7 @@ cargo run</code></pre>
         </div>
         <p class="dl-note" data-dl-note role="status" hidden>NotFinder.dmg wird geladen. Öffne die Datei und zieh NotFinder in den Ordner „Programme“. <a href="#download">So geht die Installation</a></p>
         <p class="phone-note">NotFinder läuft auf deinem Mac. Öffne notfinder.app dort, um es herunterzuladen.</p>
-        <p class="meta"><span data-version>v0.1.8</span><span>Von Apple notarisiert</span><span>macOS 12 oder neuer</span><span data-size>20 MB</span></p>
+        <p class="meta"><span data-version>v0.1.33</span><span>Von Apple notarisiert</span><span>macOS 12 oder neuer</span><span data-size>23 MB</span></p>
       </div>
     </section>
   </main>

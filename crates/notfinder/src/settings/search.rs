@@ -1,16 +1,18 @@
 //! Settings search (docs/specs/34-settings.md §3, "Search"): the field at the top
 //! of the rail finds settings by title, section or related words and lists
 //! them in place of the page; clicking a result opens its page at its
-//! section.
+//! section. The shortcuts that match follow in a card of their own
+//! (keybind_search.rs).
 //!
 //! The index below names every row of the General and Customization pages
 //! (and the Keybinds page). A test checks that each title still appears in
 //! the settings code, so a renamed row fails it instead of drifting.
 
 use gpui::{div, prelude::*, px, AnyElement, Context};
+use nf_i18n::tr;
 
 use super::widgets::{card, page_header};
-use super::{Page, SettingsView};
+use super::{keybind_search, Page, SettingsView};
 use crate::theme::ActiveTheme;
 
 /// One searchable setting: its page, the section index on that page (as in
@@ -42,11 +44,32 @@ const fn custom(section: usize, title: &'static str, keywords: &'static str) -> 
 
 pub const ENTRIES: &[Entry] = &[
     // General › Explorer
+    general(0, "Language", "english german deutsch sprache translation"),
     general(0, "Open Settings in a tab", "window preferences"),
     general(
         0,
         "Show \"..\" (up one level)",
         "parent row dot dot list view",
+    ),
+    general(
+        0,
+        "Remember the view of every folder",
+        "automatic view per folder sort order gallery icons list columns",
+    ),
+    general(
+        0,
+        "Default view",
+        "new tab start icons list columns gallery",
+    ),
+    general(
+        0,
+        "Default sort order",
+        "new tab start sort by name kind date size descending",
+    ),
+    general(
+        0,
+        "Remembered views",
+        "forget reset folder own view sort order",
     ),
     general(
         0,
@@ -85,6 +108,11 @@ pub const ENTRIES: &[Entry] = &[
     general(0, "Terminal history", "scrollback output commands"),
     // General › Inspector
     general(1, "Preview", "space quick look inspector panel"),
+    general(
+        1,
+        "Preview in Column view",
+        "last column photo image finder",
+    ),
     general(1, "Preview page controls", "pdf pages zoom"),
     general(
         1,
@@ -155,6 +183,11 @@ pub const ENTRIES: &[Entry] = &[
     ),
     // Customization › Colors
     custom(1, "Background", "color colour window file list"),
+    custom(
+        1,
+        "Sidebar",
+        "color colour background white tabs path bar inspector folder tree",
+    ),
     custom(1, "Text", "color colour letters"),
     custom(1, "Mouseover", "color colour hover highlight"),
     // Customization › List Rows
@@ -192,18 +225,20 @@ pub fn search(query: &str) -> Vec<&'static Entry> {
     let mut hits: Vec<(bool, &Entry)> = ENTRIES
         .iter()
         .filter(|e| {
-            let haystack = format!(
-                "{} {} {} {}",
-                e.title,
-                section_name(e),
-                e.page.title(),
-                e.keywords
-            )
-            .to_lowercase();
+            // In the interface's language, and in English for people who
+            // know a setting by its English name.
+            let haystack = [e.title, section_name(e), e.keywords]
+                .map(|text| format!("{text} {}", tr(text)))
+                .join(" ")
+                + " "
+                + e.page.title()
+                + " "
+                + e.page.name();
+            let haystack = haystack.to_lowercase();
             words.iter().all(|w| haystack.contains(w.as_str()))
         })
         .map(|e| {
-            let title = e.title.to_lowercase();
+            let title = format!("{} {}", tr(e.title), e.title).to_lowercase();
             (words.iter().all(|w| title.contains(w.as_str())), e)
         })
         .collect();
@@ -224,21 +259,23 @@ fn section_name(entry: &Entry) -> &'static str {
 fn location(entry: &Entry) -> String {
     match section_name(entry) {
         "" => entry.page.title().to_string(),
-        section => format!("{} › {}", entry.page.title(), section),
+        section => format!("{} › {}", entry.page.title(), tr(section)),
     }
 }
 
-/// The content blocks while a query is typed: a header and one card with
-/// the results (or a note that nothing matched).
+/// The content blocks while a query is typed: a header, one card with the
+/// settings and one with the shortcuts (or a note that nothing matched).
 pub fn render(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
     let theme = cx.theme().clone();
     let hits = search(&view.query);
+    let shortcuts = keybind_search::render(view, cx);
+    let settings = !hits.is_empty() || shortcuts.is_none();
     let rows: Vec<AnyElement> = if hits.is_empty() {
         vec![div()
             .px(px(16.))
             .py(px(12.))
             .text_color(theme.text_muted)
-            .child("No settings match.")
+            .child(tr("No settings match."))
             .into_any_element()]
     } else {
         hits.into_iter()
@@ -254,7 +291,7 @@ pub fn render(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyEle
                     .gap(px(2.))
                     .cursor_pointer()
                     .hover(move |s| s.bg(hover))
-                    .child(div().text_color(theme.text).child(entry.title))
+                    .child(div().text_color(theme.text).child(tr(entry.title)))
                     .child(
                         div()
                             .text_size(px(12.))
@@ -268,10 +305,12 @@ pub fn render(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyEle
             })
             .collect()
     };
-    vec![
-        page_header("Search", "Click a setting to go to it.", &theme).into_any_element(),
-        card("Results", None, rows, &theme).into_any_element(),
-    ]
+    let header = page_header(tr("Search"), tr("Click a setting to go to it."), &theme);
+    let results = settings.then(|| card(tr("Results"), None, rows, &theme).into_any_element());
+    std::iter::once(header.into_any_element())
+        .chain(results)
+        .chain(shortcuts)
+        .collect()
 }
 
 #[cfg(test)]
@@ -303,7 +342,12 @@ mod tests {
     #[test]
     fn finds_every_setting_of_a_section_by_its_name() {
         let inspector = titles("inspector");
-        for title in ["Preview", "Preview page controls", "Information"] {
+        for title in [
+            "Preview",
+            "Preview in Column view",
+            "Preview page controls",
+            "Information",
+        ] {
             assert!(inspector.contains(&title), "{title} missing");
         }
     }
@@ -386,7 +430,9 @@ mod tests {
     fn every_title_still_exists_in_the_settings_code() {
         let code = [
             include_str!("general.rs"),
+            include_str!("folder_views.rs"),
             include_str!("keybinds.rs"),
+            include_str!("language.rs"),
             include_str!("customization/mod.rs"),
             include_str!("customization/themes.rs"),
             include_str!("customization/colors.rs"),
@@ -407,5 +453,21 @@ mod tests {
                 "{literal} is not in the settings code"
             );
         }
+    }
+
+    #[test]
+    fn the_settings_can_be_translated() {
+        let sections = Page::ALL.into_iter().flat_map(|page| page.sections());
+        let texts = ENTRIES.iter().flat_map(|e| [&e.title, &e.keywords]);
+        crate::language::tests::assert_listed(sections.chain(texts).copied());
+    }
+
+    #[test]
+    fn german_finds_settings_by_german_and_english_words() {
+        nf_i18n::with_language(nf_i18n::Language::GERMAN, || {
+            assert_eq!(titles("sprache"), ["Language"]);
+            assert_eq!(titles("doppelklick"), ["Double-click to open folders"]);
+            assert_eq!(titles("double-click"), ["Double-click to open folders"]);
+        });
     }
 }
