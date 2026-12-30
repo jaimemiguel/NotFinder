@@ -83,6 +83,10 @@ pub enum Command {
     PasteTextAsNewFile(PathBuf),
     /// Compare two files or folders in Beyond Compare (or VS Code for 2 files).
     CompareSelected,
+    /// Remember this file or folder as the left side for a two-step compare.
+    SelectLeftForCompare,
+    /// Compare the remembered left item with this item in Beyond Compare / VS Code / compare tab.
+    CompareWithLeft,
     /// Open two folders in the built-in Beyond Compare–style side-by-side tab.
     CompareFoldersTab,
     Rename,

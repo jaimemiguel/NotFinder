@@ -155,6 +155,8 @@ pub fn command_kind(command: &Command) -> FileAction {
         | Command::OpenTerminalInFolder
         | Command::OpenInVSCode
         | Command::CompareSelected
+        | Command::SelectLeftForCompare
+        | Command::CompareWithLeft
         | Command::CompareFoldersTab => FileAction::RevealInFinder,
         Command::Tag(_) | Command::NewTag | Command::EditTags { .. } => FileAction::Tag,
         Command::MoveToTrash => FileAction::MoveToTrash,

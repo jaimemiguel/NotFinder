@@ -53,6 +53,8 @@ pub struct MenuFacts {
     pub open_with: Vec<AppChoice>,
     /// The other pane's folder in split view.
     pub other_pane: Option<PathBuf>,
+    /// Left-side item remembered via "Select Left for Compare".
+    pub compare_left: Option<PathBuf>,
     /// "Return opens items" is on (no ↩ hint on Rename).
     pub return_opens_items: bool,
     /// The tags to choose from and those the targets have.
@@ -356,6 +358,24 @@ pub fn item_menu(facts: &MenuFacts, extras: MenuExtras) -> Vec<MenuEntry> {
     }
     out.push(local_item("Copy to…", facts, Command::CopyToFolder));
     out.push(local_item("Move to…", facts, Command::MoveToFolder));
+    if single {
+        if let Some(left) = &facts.compare_left {
+            if left != &facts.targets[0] {
+                let name = nf_core::entry::display_name(left);
+                out.push(local_item(
+                    format!("Compare with “{name}”"),
+                    facts,
+                    Command::CompareWithLeft,
+                ));
+            }
+        }
+        let select_label = if facts.single_folder {
+            "Select Left Folder for Compare"
+        } else {
+            "Select Left File for Compare"
+        };
+        out.push(local_item(select_label, facts, Command::SelectLeftForCompare));
+    }
     if n == 2 {
         let both_dirs = facts.targets.iter().all(|p| p.is_dir());
         let any_dir = facts.targets.iter().any(|p| p.is_dir());
@@ -666,6 +686,7 @@ impl Workspace {
             pasteboard_has_text: false,
             open_with: Vec::new(),
             other_pane: self.other_pane_folder(cx),
+            compare_left: super::file_ops::compare_left(cx),
             return_opens_items: crate::keymap::return_opens_items(cx),
             tags: TagFacts::default(),
             anchor: (f32::from(position.x), f32::from(position.y)),
@@ -791,6 +812,7 @@ pub(super) mod tests {
             pasteboard_has_text: false,
             open_with: Vec::new(),
             other_pane: None,
+            compare_left: None,
             return_opens_items: false,
             tags: TagFacts::default(),
             anchor: (0., 0.),
@@ -852,6 +874,7 @@ pub(super) mod tests {
             "Get Info",
             "Copy to…",
             "Move to…",
+            "Select Left File for Compare",
             "Reveal in Finder",
         ];
         if has_ghostty() {

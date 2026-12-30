@@ -182,6 +182,16 @@ fn open_files(paths: Vec<PathBuf>, cx: &mut App) {
     .detach();
 }
 
+/// Remembered left-side item for the two-step "Select Left for Compare" workflow.
+#[derive(Default)]
+struct CompareLeft(Option<PathBuf>);
+
+impl gpui::Global for CompareLeft {}
+
+pub(super) fn compare_left(cx: &App) -> Option<PathBuf> {
+    cx.try_global::<CompareLeft>().and_then(|c| c.0.clone())
+}
+
 impl Workspace {
     pub(super) fn with_active_listing(
         &mut self,
@@ -839,6 +849,33 @@ impl Workspace {
             Command::PasteInto(folder) => self.paste(Some(folder), false, window, cx),
             Command::PasteTextAsNewFile(folder) => self.paste_text_as_new_file(folder, cx),
             Command::CompareSelected => self.compare_selected(targets, cx),
+            Command::SelectLeftForCompare => {
+                if let Some(path) = targets.into_iter().next() {
+                    let name = nf_core::entry::display_name(&path);
+                    cx.set_global(CompareLeft(Some(path)));
+                    crate::notices::show(cx, format!("Selected “{name}” for compare"));
+                }
+            }
+            Command::CompareWithLeft => {
+                let left = cx
+                    .try_global::<CompareLeft>()
+                    .and_then(|c| c.0.clone());
+                if let (Some(left), Some(right)) = (left, targets.into_iter().next()) {
+                    cx.set_global(CompareLeft(None));
+                    if super::file_ops_menu::beyond_compare_bin().is_some()
+                        || (!left.is_dir() && !right.is_dir())
+                    {
+                        self.compare_selected(vec![left, right], cx);
+                    } else if left.is_dir() && right.is_dir() {
+                        self.compare_folders_tab(vec![left, right], window, cx);
+                    } else {
+                        crate::notices::show_error(
+                            cx,
+                            "Install Beyond Compare to compare a file with a folder".to_string(),
+                        );
+                    }
+                }
+            }
             Command::CompareFoldersTab => self.compare_folders_tab(targets, window, cx),
             Command::Rename => {
                 if let Some(path) = targets.first().cloned() {
