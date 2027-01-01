@@ -28,6 +28,14 @@ pub fn list_subfolders(dir: &Path) -> io::Result<Vec<Subfolder>> {
             continue;
         };
         let path = entry.path();
+        // Skip the boot volume symlink under /Volumes (e.g. `Macintosh HD -> /`),
+        // since the boot disk is already a root under This Mac.
+        if dir == Path::new("/Volumes")
+            && file_type.is_symlink()
+            && std::fs::read_link(&path).is_ok_and(|target| target == Path::new("/"))
+        {
+            continue;
+        }
         let is_dir = if file_type.is_symlink() {
             std::fs::metadata(&path).is_ok_and(|m| m.is_dir())
         } else {
@@ -62,8 +70,11 @@ pub fn folder_mtime(dir: &Path) -> Option<SystemTime> {
 /// (spec 40 F01): from the home folder down when `path` is inside home,
 /// otherwise from the disk root down. `path` itself is not included.
 pub fn reveal_chain(path: &Path, home: &Path) -> Vec<PathBuf> {
+    let volumes = Path::new("/Volumes");
     let root = if home != Path::new("/") && path.starts_with(home) {
         home
+    } else if path.starts_with(volumes) {
+        volumes
     } else {
         Path::new("/")
     };

@@ -57,6 +57,11 @@ impl Render for ThisMac {
                 home.clone(),
             ),
             ("this-mac-disk", boot_volume_name(cx), PathBuf::from("/")),
+            (
+                "this-mac-volumes",
+                tr("Volumes").to_string(),
+                PathBuf::from("/Volumes"),
+            ),
         ];
         let mut children = Vec::new();
         for (id, label, path) in roots {
