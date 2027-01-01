@@ -123,6 +123,9 @@ msgstr "Teilen …"
 msgid "Reveal in Finder"
 msgstr "Im Finder anzeigen"
 
+msgid "Open Find Files"
+msgstr "„Dateien suchen“ öffnen"
+
 msgid "Get Info"
 msgstr "Informationen"
 
@@ -132,8 +135,14 @@ msgstr "Quick Look"
 msgid "Close Tab"
 msgstr "Tab schließen"
 
+msgid "Close Other Tabs"
+msgstr "Andere Tabs schließen"
+
 msgid "Close Window"
 msgstr "Fenster schließen"
+
+msgid "Close All"
+msgstr "Alle schließen"
 
 msgid "Move to Trash"
 msgstr "In den Papierkorb legen"
@@ -285,6 +294,9 @@ msgstr "Zurück"
 msgid "Forward"
 msgstr "Vorwärts"
 
+msgid "Change in Finder what this Smart Folder searches for"
+msgstr "Im Finder ändern, wonach dieser intelligente Ordner sucht"
+
 msgid "Enclosing Folder"
 msgstr "Übergeordneter Ordner"
 
@@ -339,6 +351,9 @@ msgstr "Vorherigen Tab anzeigen"
 msgid "Move Tab to Split View"
 msgstr "Tab in die geteilte Ansicht verschieben"
 
+msgid "Compare Folders"
+msgstr "Ordner vergleichen"
+
 # ---- notfinder/workspace/actions.rs ----
 
 msgid "Showing hidden files"
@@ -351,6 +366,29 @@ msgstr "Unsichtbare Dateien sind ausgeblendet"
 
 msgid "Path copied"
 msgstr "Pfad kopiert"
+
+# ---- notfinder/workspace/compare.rs ----
+
+msgid "To compare two folders, show them side by side first: drag a tab to the right. Or select two folders and choose Compare 2 Folders in the right-click menu."
+msgstr "Um zwei Ordner zu vergleichen, zeig sie zuerst nebeneinander an: Zieh einen Tab nach rechts. Oder wähl zwei Ordner aus und klick im Kontextmenü auf „2 Ordner vergleichen“."
+
+msgid "Folders on servers and phones can't be compared yet"
+msgstr "Ordner auf Servern und Handys lassen sich noch nicht vergleichen"
+
+msgid "To compare them, both sides must show a folder"
+msgstr "Zum Vergleichen müssen beide Seiten einen Ordner zeigen"
+
+msgid "Both sides show the same folder"
+msgstr "Beide Seiten zeigen denselben Ordner"
+
+msgid "Compare 2 Folders"
+msgstr "2 Ordner vergleichen"
+
+msgid "Compare two folders first"
+msgstr "Vergleich zuerst zwei Ordner"
+
+msgid "Select on the left what you want to copy"
+msgstr "Wähl links aus, was du kopieren willst"
 
 # ---- notfinder/workspace/drop_stack.rs ----
 
@@ -495,6 +533,12 @@ msgstr "1 Objekt einfügen"
 msgid "Paste {n} Items"
 msgstr "{n} Objekte einfügen"
 
+msgid "Copy to Other Pane"
+msgstr "Auf die andere Seite kopieren"
+
+msgid "Move to Other Pane"
+msgstr "Auf die andere Seite verschieben"
+
 # ---- notfinder/workspace/file_ops_tags.rs ----
 
 msgid "New Tag…"
@@ -615,6 +659,356 @@ msgstr "Nach „{}“ verschieben"
 
 msgid "Delete {n} Items Immediately…"
 msgstr "{n} Objekte sofort löschen …"
+
+# ---- notfinder/compare/bar.rs ----
+
+msgid "1 hidden item differs"
+msgstr "1 unsichtbares Objekt unterscheidet sich"
+
+msgid "{n} hidden items differ"
+msgstr "{n} unsichtbare Objekte unterscheiden sich"
+
+msgid "Show hidden files to see them"
+msgstr "Blende unsichtbare Dateien ein, um sie zu sehen"
+
+msgid "Only Differences"
+msgstr "Nur Unterschiede"
+
+msgid "Hide what is the same on both sides"
+msgstr "Ausblenden, was auf beiden Seiten gleich ist"
+
+msgctxt "compared folders"
+msgid "Subfolders"
+msgstr "Unterordner"
+
+msgid "Show the items in the folders that are on both sides"
+msgstr "Den Inhalt der Ordner anzeigen, die es auf beiden Seiten gibt"
+
+msgid "Compare by"
+msgstr "Vergleichen nach"
+
+msgid "Contents"
+msgstr "Inhalt"
+
+msgid "reads the files"
+msgstr "liest die Dateien"
+
+msgid "Files are the same when their date and size are. Comparing the contents is safer, but has to read the files."
+msgstr "Dateien sind gleich, wenn Datum und Größe gleich sind. Der Vergleich nach Inhalt ist sicherer, muss die Dateien aber lesen."
+
+msgid "Files are identical when their contents are, whatever their dates say. Date and size are much faster."
+msgstr "Dateien sind identisch, wenn ihr Inhalt gleich ist, egal welches Datum sie haben. Nach Datum und Größe geht es viel schneller."
+
+msgid "Stop comparing"
+msgstr "Vergleich beenden"
+
+# ---- notfinder/compare/gap.rs ----
+
+msgid "Couldn't be read"
+msgstr "Nicht lesbar"
+
+msgid "Not read"
+msgstr "Nicht gelesen"
+
+# ---- notfinder/compare/labels.rs ----
+
+msgid "Same"
+msgstr "Gleich"
+
+msgid "date and size match"
+msgstr "Datum und Größe stimmen überein"
+
+msgid "Identical"
+msgstr "Identisch"
+
+msgid "the contents were compared and match"
+msgstr "der Inhalt wurde verglichen und stimmt überein"
+
+msgid "Missing"
+msgstr "Fehlt"
+
+msgid "in the master, but not in the copy"
+msgstr "im Master, aber nicht in der Kopie"
+
+msgid "Extra"
+msgstr "Zusätzlich"
+
+msgid "in the copy, but not in the master"
+msgstr "in der Kopie, aber nicht im Master"
+
+msgid "Newer"
+msgstr "Neuer"
+
+msgid "the copy is newer than the master"
+msgstr "die Kopie ist neuer als der Master"
+
+msgid "Older"
+msgstr "Älter"
+
+msgid "the copy is older than the master"
+msgstr "die Kopie ist älter als der Master"
+
+msgid "≠ Size"
+msgstr "≠ Größe"
+
+msgid "the sizes are different"
+msgstr "die Größen sind verschieden"
+
+msgid "≠ Date"
+msgstr "≠ Datum"
+
+msgid "only the dates are different"
+msgstr "nur das Datum ist verschieden"
+
+msgid "the contents are different"
+msgstr "der Inhalt ist verschieden"
+
+msgid "Renamed"
+msgstr "Umbenannt"
+
+msgid "the same contents under another name"
+msgstr "derselbe Inhalt unter einem anderen Namen"
+
+msgid "Differs"
+msgstr "Anders"
+
+msgid "everything inside is the same"
+msgstr "alles darin ist gleich"
+
+msgid "only dates inside are different"
+msgstr "darin unterscheiden sich nur Datumsangaben"
+
+msgid "something inside couldn't be read"
+msgstr "etwas darin war nicht lesbar"
+
+msgid "1 item inside is different or only on one side"
+msgstr "1 Objekt darin ist anders oder nur auf einer Seite"
+
+msgid "{n} items inside are different or only on one side"
+msgstr "{n} Objekte darin sind anders oder nur auf einer Seite"
+
+msgid "Turn on Subfolders below to see what is inside."
+msgstr "Schalte unten „Unterordner“ ein, um zu sehen, was darin ist."
+
+msgid "a folder on one side, a file on the other"
+msgstr "auf einer Seite ein Ordner, auf der anderen eine Datei"
+
+msgid "Not checked"
+msgstr "Nicht geprüft"
+
+msgid "the folder is on both sides, but nobody has looked inside yet"
+msgstr "den Ordner gibt es auf beiden Seiten, aber hineingesehen hat noch niemand"
+
+msgid "Unknown"
+msgstr "Unbekannt"
+
+msgid "couldn't be read, so not compared"
+msgstr "nicht lesbar, daher nicht verglichen"
+
+msgid "the contents weren't compared yet"
+msgstr "der Inhalt wurde noch nicht verglichen"
+
+msgid "couldn't be read, or is only in the cloud, so not compared"
+msgstr "nicht lesbar oder nur in der Cloud, daher nicht verglichen"
+
+msgid "not everything inside was compared yet"
+msgstr "noch ist nicht alles darin verglichen"
+
+msgid "{n} same (hidden)"
+msgstr "{n} gleich (ausgeblendet)"
+
+msgid "{n} identical"
+msgstr "{n} identisch"
+
+msgid "{n} identical (hidden)"
+msgstr "{n} identisch (ausgeblendet)"
+
+msgid "{n} renamed"
+msgstr "{n} umbenannt"
+
+msgid "{n} not checked"
+msgstr "{n} nicht geprüft"
+
+msgid "newer, older, or with other contents"
+msgstr "neuer, älter oder mit anderem Inhalt"
+
+msgid "{n} same"
+msgstr "{n} gleich"
+
+msgid "{n} different"
+msgstr "{n} anders"
+
+msgid "newer, older, or with another size or date"
+msgstr "neuer, älter oder mit anderer Größe oder anderem Datum"
+
+#. Files that are in the master, but not in the copy.
+msgctxt "compared folders"
+msgid "{n} missing"
+msgstr "{n} fehlen"
+
+msgid "{n} extra"
+msgstr "{n} zusätzlich"
+
+msgid "1 folder not checked"
+msgstr "1 Ordner nicht geprüft"
+
+msgid "{n} folders not checked"
+msgstr "{n} Ordner nicht geprüft"
+
+msgid "{n} unknown"
+msgstr "{n} unbekannt"
+
+msgid "Left out: {list}"
+msgstr "Ausgelassen: {list}"
+
+msgid "{n} newer in the copy"
+msgstr "{n} neuer in der Kopie"
+
+msgid "{n} with another date"
+msgstr "{n} mit anderem Datum"
+
+msgid "1 folder on both sides"
+msgstr "1 Ordner auf beiden Seiten"
+
+msgid "{n} folders on both sides"
+msgstr "{n} Ordner auf beiden Seiten"
+
+msgid "{n} both folder and file"
+msgstr "{n} sowohl Ordner als auch Datei"
+
+msgid "{n} not compared"
+msgstr "{n} nicht verglichen"
+
+msgid "{n} not in the list"
+msgstr "{n} nicht in der Liste"
+
+msgid "copying would replace the newer version with the older one."
+msgstr "Beim Kopieren würde die ältere Version die neuere ersetzen."
+
+msgid "the size is the same, so it is probably the same file."
+msgstr "Die Größe ist gleich, also ist es wahrscheinlich dieselbe Datei."
+
+msgid "a folder is replaced as a whole, together with what is only in the copy."
+msgstr "Ein Ordner wird als Ganzes ersetzt, samt allem, was es nur in der Kopie gibt."
+
+msgid "a folder is replaced as a whole, together with what is only in the copy. Turn on Subfolders below to copy just the files inside."
+msgstr "Ein Ordner wird als Ganzes ersetzt, samt allem, was es nur in der Kopie gibt. Um nur die Dateien darin zu kopieren, schalte unten „Unterordner“ ein."
+
+msgid "the name belongs to a folder on one side and to a file on the other."
+msgstr "Der Name gehört auf einer Seite zu einem Ordner und auf der anderen zu einer Datei."
+
+msgid "the copy has the same file under another name. Copying would store it twice."
+msgstr "Die Kopie hat dieselbe Datei unter einem anderen Namen. Beim Kopieren wäre sie doppelt da."
+
+msgid "it wasn't compared, so nobody knows whether it is the same."
+msgstr "Es wurde nicht verglichen, daher weiß niemand, ob es gleich ist."
+
+msgid "it is hidden, or the filter leaves it out."
+msgstr "Es ist unsichtbar, oder der Filter blendet es aus."
+
+# ---- notfinder/compare/middle.rs ----
+
+msgid "{n} found"
+msgstr "{n} gefunden"
+
+msgid "Waiting for"
+msgstr "Warten auf"
+
+msgid "Comparing…"
+msgstr "Vergleichen …"
+
+msgid "Stop, and show what was compared so far"
+msgstr "Stoppen und zeigen, was bis jetzt verglichen wurde"
+
+msgid "Not compared"
+msgstr "Nicht verglichen"
+
+msgid "Read again what couldn't be read"
+msgstr "Noch einmal lesen, was nicht lesbar war"
+
+msgid "Stopped"
+msgstr "Gestoppt"
+
+msgid "Continue"
+msgstr "Weiter"
+
+msgid "Look into the folders that weren't checked yet"
+msgstr "In die Ordner sehen, die noch nicht geprüft sind"
+
+msgid "Compare the files that weren't checked yet"
+msgstr "Die Dateien vergleichen, die noch nicht geprüft sind"
+
+msgid "Swap Sides"
+msgstr "Seiten tauschen"
+
+msgid "The copy becomes the master"
+msgstr "Die Kopie wird zum Master"
+
+# ---- notfinder/compare/mod.rs ----
+
+msgid "“{name}” on “{drive}” can't be reached. Is the drive still connected?"
+msgstr "„{name}“ auf „{drive}“ ist nicht erreichbar. Ist das Laufwerk noch verbunden?"
+
+msgid "{reason} 1 item couldn't be compared. That doesn't mean that it is missing."
+msgstr "{reason} 1 Objekt konnte nicht verglichen werden. Das heißt nicht, dass es fehlt."
+
+msgid "{reason} {n} items couldn't be compared. That doesn't mean that they are missing."
+msgstr "{reason} {n} Objekte konnten nicht verglichen werden. Das heißt nicht, dass sie fehlen."
+
+# ---- notfinder/compare/rows.rs ----
+
+msgid "No differences"
+msgstr "Keine Unterschiede"
+
+# ---- notfinder/compare/strip.rs ----
+
+msgid "on {drive}"
+msgstr "auf {drive}"
+
+msgid "on this Mac"
+msgstr "auf diesem Mac"
+
+msgid "MASTER"
+msgstr "MASTER"
+
+msgid "COPY"
+msgstr "KOPIE"
+
+msgid "Nothing to Copy"
+msgstr "Nichts zu kopieren"
+
+msgid "Select {count}"
+msgstr "{count} auswählen"
+
+msgid "Select {count} to Copy"
+msgstr "{count} auswählen"
+
+msgid "Selects what the copy is missing, what is older there, and what has another size."
+msgstr "Wählt aus, was in der Kopie fehlt, was dort älter ist und was eine andere Größe hat."
+
+msgid "Selects what the copy is missing, what is older there, and what has other contents."
+msgstr "Wählt aus, was in der Kopie fehlt, was dort älter ist und was einen anderen Inhalt hat."
+
+msgid "Copy {count}"
+msgstr "{count} kopieren"
+
+msgid "Copy 1 Item"
+msgstr "1 Objekt kopieren"
+
+msgid "Copy {count} Items"
+msgstr "{count} Objekte kopieren"
+
+msgid "Copies what is selected on the left to “{folder}” on the right, each item into its folder."
+msgstr "Kopiert, was links ausgewählt ist, nach „{folder}“ auf der rechten Seite, und zwar jedes Objekt in den passenden Ordner."
+
+msgid "Before it replaces anything, NotFinder asks. ⌘Z takes it all back."
+msgstr "Bevor etwas ersetzt wird, fragt NotFinder nach. ⌘Z nimmt alles zurück."
+
+msgid "Nothing has been copied yet."
+msgstr "Noch ist nichts kopiert."
+
+msgid "Select on the left what you want to copy. What is the same on both sides doesn't count."
+msgstr "Wähl links aus, was du kopieren willst. Was auf beiden Seiten gleich ist, zählt nicht."
 
 # ---- notfinder/listing/columns.rs ----
 
@@ -741,6 +1135,9 @@ msgstr "„Zuletzt benutzt“ ist"
 msgid "The Trash isn't"
 msgstr "Der Papierkorb ist"
 
+msgid "The results of a Smart Folder aren't"
+msgstr "Die Ergebnisse eines intelligenten Ordners sind"
+
 msgid "{what} a folder: paste or create files in a real folder"
 msgstr "{what} kein Ordner: Einfügen und Dateien anlegen geht nur in einem echten Ordner"
 
@@ -748,6 +1145,18 @@ msgstr "{what} kein Ordner: Einfügen und Dateien anlegen geht nur in einem echt
 
 msgid "Open Privacy Settings"
 msgstr "Datenschutzeinstellungen öffnen"
+
+msgid "Open Spotlight Settings"
+msgstr "Spotlight-Einstellungen öffnen"
+
+msgid "Edit in Finder…"
+msgstr "Im Finder bearbeiten …"
+
+msgid "“{name}” is open in Finder. To change what it searches for, choose Show Search Criteria in the ⋯ menu there."
+msgstr "„{name}“ ist im Finder geöffnet. Um zu ändern, wonach er sucht, wähle dort im Menü ⋯ „Suchkriterien einblenden“."
+
+msgid "The Smart Folder “{name}” is gone"
+msgstr "Den intelligenten Ordner „{name}“ gibt es nicht mehr"
 
 msgid "Try Again"
 msgstr "Erneut versuchen"
@@ -829,9 +1238,6 @@ msgstr "Duplikate: {}"
 
 msgid "Duplicate Tab"
 msgstr "Tab duplizieren"
-
-msgid "Close Other Tabs"
-msgstr "Andere Tabs schließen"
 
 # ---- notfinder/pane/path_bar.rs ----
 
@@ -1087,6 +1493,15 @@ msgstr "Server"
 msgid "Connect to Server…"
 msgstr "Mit Server verbinden …"
 
+msgid "Smart Folders"
+msgstr "Intelligente Ordner"
+
+msgid "Show All {count}"
+msgstr "Alle {count} anzeigen"
+
+msgid "Show Fewer"
+msgstr "Weniger anzeigen"
+
 # ---- notfinder/sidebar/store/bookmarks/sync.rs ----
 
 msgid "Couldn't change the bookmarks: bookmarks.json can't be read ({problem})"
@@ -1113,6 +1528,21 @@ msgstr "Ordnerbaum"
 msgid "No subfolders"
 msgstr "Keine Unterordner"
 
+msgid "Smart Folder, searches this Mac"
+msgstr "Intelligenter Ordner, durchsucht diesen Mac"
+
+msgid "Smart Folder, searches your home folder"
+msgstr "Intelligenter Ordner, durchsucht deinen Benutzerordner"
+
+msgid "Smart Folder, searches {folder}"
+msgstr "Intelligenter Ordner, durchsucht {folder}"
+
+msgid "Smart Folder, searches {first} and {second}"
+msgstr "Intelligenter Ordner, durchsucht {first} und {second}"
+
+msgid "Smart Folder, searches {first} and {} more folders"
+msgstr "Intelligenter Ordner, durchsucht {first} und {} weitere Ordner"
+
 # ---- notfinder/settings/customization/colors.rs ----
 
 msgid "Background"
@@ -1121,8 +1551,14 @@ msgstr "Hintergrund"
 msgid "The main window and the file list."
 msgstr "Das Hauptfenster und die Dateiliste."
 
-msgid "The sidebar, tabs, path bar and inspector. Light and dark themes each keep their own."
-msgstr "Seitenleiste, Tabs, Pfadleiste und Inspector. Helle und dunkle Themes merken sich jeweils ihre eigene Farbe."
+msgid "Light and dark themes each keep their own."
+msgstr "Helle und dunkle Themes merken sich jeweils ihre eigene Farbe."
+
+msgid "Tabs, path bar and inspector too"
+msgstr "Auch Tabs, Pfadleiste und Inspector"
+
+msgid "Off: only the sidebar has this color."
+msgstr "Aus: Nur die Seitenleiste hat diese Farbe."
 
 msgid "Text"
 msgstr "Text"
@@ -1330,6 +1766,12 @@ msgstr "Alle vergessen"
 
 # ---- notfinder/settings/general.rs ----
 
+msgid "Set up like Explorer or Finder"
+msgstr "Wie Explorer oder Finder einrichten"
+
+msgid "The question from the first start: folder tree, shortcuts, double-click and colors in one go."
+msgstr "Die Frage vom ersten Start: Ordnerbaum, Tastenkürzel, Doppelklick und Farben in einem Schritt."
+
 msgid "The size of file and folder names in List and Column view, the sidebar and the tabs, 11–20 px."
 msgstr "Die Größe der Datei- und Ordnernamen in der Listen- und Spaltendarstellung, der Seitenleiste und den Tabs, 11–20 px."
 
@@ -1414,17 +1856,29 @@ msgstr "Navigation und Dateiliste."
 msgid "Preview"
 msgstr "Vorschau"
 
-msgid "Clicking a file shows its preview in the inspector. {key} toggles it too."
-msgstr "Ein Klick auf eine Datei zeigt ihre Vorschau im Inspector. Das Kürzel {key} blendet sie ebenfalls ein und aus."
+msgid "Shows the inspector with a preview of what you select. {key} toggles it too."
+msgstr "Blendet den Inspector mit einer Vorschau des ausgewählten Objekts ein. Das geht auch mit dem Kürzel {key}."
 
-msgid "Clicking a file shows its preview in the inspector."
-msgstr "Ein Klick auf eine Datei zeigt ihre Vorschau im Inspector."
+msgid "Shows the inspector with a preview of what you select."
+msgstr "Blendet den Inspector mit einer Vorschau des ausgewählten Objekts ein."
 
 msgid "Clicking a file shows its preview as the last column. {key} toggles it in that view."
 msgstr "Ein Klick auf eine Datei zeigt ihre Vorschau als letzte Spalte. Das Kürzel {key} blendet sie in dieser Darstellung ein und aus."
 
 msgid "Clicking a file shows its preview as the last column."
 msgstr "Ein Klick auf eine Datei zeigt ihre Vorschau als letzte Spalte."
+
+msgid "Keep open without a selection"
+msgstr "Ohne Auswahl offen lassen"
+
+msgid "With nothing selected, it shows the current folder; off: it closes."
+msgstr "Ist nichts ausgewählt, zeigt er den aktuellen Ordner. Aus: Er schließt sich."
+
+msgid "Preview folders"
+msgstr "Vorschau für Ordner"
+
+msgid "Selecting a folder lists what's in it; off: only its icon."
+msgstr "Ist ein Ordner ausgewählt, siehst du, was darin liegt. Aus: nur sein Symbol."
 
 msgid "Preview in Column view"
 msgstr "Vorschau in der Spaltendarstellung"
@@ -1438,14 +1892,14 @@ msgstr "In PDFs kannst du durch alle Seiten scrollen und zoomen. Aus: nur die er
 msgid "Information"
 msgstr "Informationen"
 
-msgid "Shows the item's details below the preview (kind, size, dates, dimensions, signature)."
-msgstr "Zeigt unter der Vorschau Details zum Objekt (Art, Größe, Datum, Bildmaße, Signatur)."
+msgid "Shows the item's details below the preview (kind, size, dates, dimensions, signature, tags)."
+msgstr "Zeigt unter der Vorschau Details zum Objekt (Art, Größe, Datum, Bildmaße, Signatur, Tags)."
 
 msgid "Inspector"
 msgstr "Inspector"
 
-msgid "The side panel shown when you click a file."
-msgstr "Der Bereich an der Seite, der erscheint, wenn du eine Datei anklickst."
+msgid "The side panel that shows what you select."
+msgstr "Der Bereich an der Seite, der zeigt, was du auswählst."
 
 msgid "Search window opacity"
 msgstr "Deckkraft des Suchfensters"
@@ -1659,6 +2113,9 @@ msgstr "Einstellungen"
 
 # ---- notfinder/settings/search.rs ----
 
+msgid "welcome first start windows switch setup assistant wizard habits"
+msgstr "willkommen erster start windows umstieg einrichtung assistent gewohnheit"
+
 msgid "No settings match."
 msgstr "Keine passende Einstellung gefunden."
 
@@ -1725,14 +2182,20 @@ msgstr "ausgabe befehle historie"
 msgid "space quick look inspector panel"
 msgstr "leertaste quick look inspector bereich"
 
+msgid "pin auto hide close automatically stay preview panel"
+msgstr "anheften anpinnen automatisch ausblenden schließen vorschau bereich"
+
+msgid "directory directories contents list"
+msgstr "verzeichnis verzeichnisse inhalt liste"
+
 msgid "last column photo image finder"
 msgstr "letzte spalte foto bild finder"
 
 msgid "pdf pages zoom"
 msgstr "pdf seiten zoom"
 
-msgid "details kind size dates dimensions signature"
-msgstr "details art größe datum bildmaße signatur"
+msgid "details kind size dates dimensions signature tags"
+msgstr "details art größe datum bildmaße signatur tags"
 
 msgid "palette transparency"
 msgstr "palette transparenz durchsichtig"
@@ -1824,8 +2287,8 @@ msgstr "dunkelmodus dunkel hell system folgen"
 msgid "color colour window file list"
 msgstr "farbe fenster dateiliste"
 
-msgid "color colour background white tabs path bar inspector folder tree"
-msgstr "farbe hintergrund weiß tabs pfadleiste inspector ordnerbaum"
+msgid "color colour background white only tabs path bar inspector folder tree"
+msgstr "farbe hintergrund weiß nur tabs pfadleiste inspector ordnerbaum"
 
 msgid "color colour letters"
 msgstr "farbe schrift buchstaben"
@@ -1938,6 +2401,29 @@ msgstr "Terminalleiste ein-/ausblenden"
 
 msgid "Focus terminal bar"
 msgstr "In die Terminalleiste wechseln"
+
+# ---- notfinder/actions/compare.rs ----
+
+msgid "Compare folders"
+msgstr "Ordner vergleichen"
+
+msgid "Compare folders: swap sides"
+msgstr "Ordner vergleichen: Seiten tauschen"
+
+msgid "Compare folders: only differences"
+msgstr "Ordner vergleichen: Nur Unterschiede"
+
+msgid "Compare folders: subfolders"
+msgstr "Ordner vergleichen: Unterordner"
+
+msgid "Compare folders: by contents"
+msgstr "Ordner vergleichen: Nach Inhalt"
+
+msgid "Compare folders: select to copy"
+msgstr "Ordner vergleichen: Zum Kopieren auswählen"
+
+msgid "Compare folders: copy what is selected"
+msgstr "Ordner vergleichen: Auswahl kopieren"
 
 # ---- notfinder/actions/drop_stack.rs ----
 
@@ -2119,6 +2605,9 @@ msgstr "Neues Fenster"
 msgid "Close window"
 msgstr "Fenster schließen"
 
+msgid "Close all windows"
+msgstr "Alle Fenster schließen"
+
 msgid "Open folder in new window"
 msgstr "Ordner in neuem Fenster öffnen"
 
@@ -2127,6 +2616,12 @@ msgstr "Neuer Tab"
 
 msgid "Close tab"
 msgstr "Tab schließen"
+
+msgid "Close other tabs"
+msgstr "Andere Tabs schließen"
+
+msgid "With a single tab: closes all windows"
+msgstr "Bei nur einem Tab: schließt alle Fenster"
 
 msgid "Next tab"
 msgstr "Nächster Tab"
@@ -2648,6 +3143,59 @@ msgstr "← → Farbe"
 msgid "Esc Cancel"
 msgstr "Esc Abbrechen"
 
+# ---- notfinder/dialogs/welcome.rs ----
+
+msgid "All set. You can change it in Settings › General, and {key} shows all shortcuts."
+msgstr "Fertig. Ändern kannst du das in Einstellungen › Allgemein, und {key} zeigt alle Tastenkürzel."
+
+msgid "All set. You can change it in Settings › General."
+msgstr "Fertig. Ändern kannst du das in Einstellungen › Allgemein."
+
+msgid "A folder tree, and the keys you know."
+msgstr "Ein Ordnerbaum und die Tasten, die du kennst."
+
+msgid "The Mac's look and shortcuts, with more to it."
+msgstr "Aussehen und Tastenkürzel vom Mac, nur mit mehr dahinter."
+
+msgid "Folder tree in the sidebar"
+msgstr "Ordnerbaum in der Seitenleiste"
+
+msgid "Browse every folder and drive without leaving the one you're in."
+msgstr "Alle Ordner und Laufwerke durchsehen, ohne den geöffneten zu verlassen."
+
+msgid "Windows shortcuts"
+msgstr "Tastenkürzel wie in Windows"
+
+msgid "Return opens, F2 renames, Backspace goes back."
+msgstr "Return öffnet, F2 benennt um, die Rücktaste geht zurück."
+
+msgid "Off: one click is enough."
+msgstr "Aus: Ein Klick genügt."
+
+msgid "Finder's colors"
+msgstr "Farben des Finders"
+
+msgid "Light or dark, like the rest of your Mac."
+msgstr "Hell oder dunkel, wie der Rest deines Mac."
+
+msgid "Welcome to NotFinder"
+msgstr "Willkommen bei NotFinder"
+
+msgid "What are you used to? NotFinder sets itself up to match."
+msgstr "Was bist du gewohnt? NotFinder richtet sich danach ein."
+
+msgid "What are you used to?"
+msgstr "Was bist du gewohnt?"
+
+msgid "NotFinder sets itself up to match."
+msgstr "NotFinder richtet sich danach ein."
+
+msgid "Start"
+msgstr "Los geht’s"
+
+msgid "You can change all of this later in Settings."
+msgstr "Du kannst alles später in den Einstellungen ändern."
+
 # ---- notfinder/ops/history.rs ----
 
 msgid "Nothing to undo"
@@ -2954,6 +3502,11 @@ msgstr "{} auf den Drop Stack gelegt, 1 war schon darauf"
 
 msgid "Added {} to the Drop Stack, {more} were already on it"
 msgstr "{} auf den Drop Stack gelegt, {more} waren schon darauf"
+
+# ---- notfinder/drop_stack/folded.rs ----
+
+msgid "Empty"
+msgstr "Leer"
 
 # ---- notfinder/drop_stack/panel.rs ----
 
@@ -3495,6 +4048,19 @@ msgstr "Pfad nicht gefunden"
 msgid "Run"
 msgstr "Ausführen"
 
+# ---- notfinder/inspector.rs ----
+
+msgid "Nothing selected"
+msgstr "Nichts ausgewählt"
+
+# ---- notfinder/preview/actions.rs ----
+
+msgid "The preview is on. Select a file to see it."
+msgstr "Die Vorschau ist eingeschaltet. Wähle eine Datei aus, um sie zu sehen."
+
+msgid "The preview is off."
+msgstr "Die Vorschau ist ausgeschaltet."
+
 # ---- notfinder/preview/image.rs ----
 
 msgid "No preview"
@@ -3723,6 +4289,9 @@ msgstr "{what} auf „{place}“ geladen"
 
 msgid "Upload failed: {}"
 msgstr "Hochladen nicht möglich: {}"
+
+msgid "The other app took too long to provide the files."
+msgstr "Die andere App hat zu lange gebraucht, um die Dateien bereitzustellen."
 
 msgid "Open one of the phone’s storages first."
 msgstr "Öffne zuerst einen der Speicher des Handys."
@@ -4016,8 +4585,8 @@ msgstr "die Installation ließ sich nicht starten"
 msgid "Update"
 msgstr "Aktualisieren"
 
-msgid "NotFinder {} is available (you have v{})."
-msgstr "NotFinder {} ist verfügbar (du hast v{})."
+msgid "NotFinder {} is available.\nYou have v{}."
+msgstr "NotFinder {} ist verfügbar.\nDu hast v{}."
 
 msgid "Later"
 msgstr "Später"
@@ -4358,6 +4927,9 @@ msgstr "{upper}-Archiv"
 msgid "Application"
 msgstr "Programm"
 
+msgid "Smart Folder"
+msgstr "Intelligenter Ordner"
+
 msgid "Source Code"
 msgstr "Quellcode"
 
@@ -4457,10 +5029,48 @@ msgstr "Mitwachsendes Bundle-Image"
 msgid "{} Package"
 msgstr "{}-Paket"
 
+# ---- nf-core/compare/side.rs ----
+
+msgid "it has more than {limit} items"
+msgstr "der Ordner hat mehr als {limit} Objekte"
+
 # ---- nf-core/listing.rs ----
 
 msgid "No Permission"
 msgstr "Keine Berechtigung"
+
+msgid "Can't Run This Smart Folder"
+msgstr "Intelligenter Ordner kann nicht suchen"
+
+msgid "Spotlight Doesn't Answer"
+msgstr "Spotlight antwortet nicht"
+
+msgid "Spotlight Is Turned Off"
+msgstr "Spotlight ist ausgeschaltet"
+
+msgid "“{volume}” Isn't Indexed"
+msgstr "„{volume}“ ist nicht indiziert"
+
+msgid "“{name}” may have been renamed or deleted in Finder."
+msgstr "„{name}“ wurde vielleicht im Finder umbenannt oder gelöscht."
+
+msgid "You don't have permission to read the file of the Smart Folder “{name}”."
+msgstr "Du hast keine Berechtigung, die Datei des intelligenten Ordners „{name}“ zu lesen."
+
+msgid "NotFinder can't find a search in the file of “{name}”. You can check it in Finder."
+msgstr "NotFinder findet in der Datei von „{name}“ keine Suche. Du kannst sie im Finder prüfen."
+
+msgid "Spotlight doesn't understand the search in “{name}”. You can check it in Finder."
+msgstr "Spotlight versteht die Suche in „{name}“ nicht. Du kannst sie im Finder prüfen."
+
+msgid "Smart Folders get their results from Spotlight, which took too long to look for “{name}”. It may be busy at the moment."
+msgstr "Intelligente Ordner bekommen ihre Ergebnisse von Spotlight, und das hat für „{name}“ zu lange gebraucht. Vielleicht ist es gerade beschäftigt."
+
+msgid "Smart Folders get their results from Spotlight, which doesn't index “{volume}” at the moment."
+msgstr "Intelligente Ordner bekommen ihre Ergebnisse von Spotlight, und das indiziert „{volume}“ derzeit nicht."
+
+msgid "This Smart Folder searches a drive that Spotlight doesn't index, so it can't find anything there. Find Files can search the drive without Spotlight."
+msgstr "Dieser intelligente Ordner durchsucht ein Laufwerk, das Spotlight nicht indiziert, und kann dort deshalb nichts finden. „Dateien suchen“ kommt ohne Spotlight aus."
 
 msgid "macOS Blocked Access"
 msgstr "macOS verweigert den Zugriff"
@@ -4768,6 +5378,21 @@ msgstr "Fehler"
 msgid "errors"
 msgstr "Fehler"
 
+msgid "the drive"
+msgstr "das Laufwerk"
+
+msgid "{} wasn't replaced: {drive} has no Trash, so the version there would be gone for good."
+msgstr "{} wurde nicht ersetzt: {drive} hat keinen Papierkorb, die Version dort wäre also endgültig weg."
+
+msgid "{} weren't replaced: {drive} has no Trash, so the versions there would be gone for good."
+msgstr "{} wurden nicht ersetzt: {drive} hat keinen Papierkorb, die Versionen dort wären also endgültig weg."
+
+msgid "Everything else was copied."
+msgstr "Alles andere wurde kopiert."
+
+msgid "Everything else was moved."
+msgstr "Alles andere wurde verschoben."
+
 # ---- nf-core/ops/trash.rs ----
 
 msgid "no file name"
@@ -4848,6 +5473,9 @@ msgstr "schalte unter Systemeinstellungen › Datenschutz & Sicherheit › Datei
 
 msgid "turn on {app} in System Settings › Privacy & Security › Full Disk Access"
 msgstr "schalte {app} unter Systemeinstellungen › Datenschutz & Sicherheit › Festplattenvollzugriff ein"
+
+msgid "Smart Folder Not Found"
+msgstr "Intelligenter Ordner nicht gefunden"
 
 msgid "Desktop Folder"
 msgstr "Ordner Schreibtisch"
@@ -5217,3 +5845,18 @@ msgstr "NotFinder findet die Macs, Dateiserver, NAS-Laufwerke und Windows-PCs in
 
 msgid "Folder"
 msgstr "Ordner"
+
+msgid "This can only be dropped into a folder on this Mac"
+msgstr "Das lässt sich nur in einem Ordner auf diesem Mac ablegen"
+
+msgid "Receiving files from another app"
+msgstr "Dateien aus einer anderen App empfangen"
+
+msgid "Couldn't receive the files: {e}"
+msgstr "Die Dateien konnten nicht empfangen werden: {e}"
+
+msgid "Folders come before files, whatever the list is sorted by."
+msgstr "Ordner stehen vor den Dateien, egal wonach sortiert ist."
+
+msgid "first before files directories sort by name finder"
+msgstr "zuerst vor dateien verzeichnisse sortieren nach name finder"

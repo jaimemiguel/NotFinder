@@ -530,6 +530,7 @@ impl DeleteRun {
         }
         crate::disk_usage::store::note_removed(&self.deleted, cx);
         crate::duplicates::store::note_removed(&self.deleted, cx);
+        crate::compare::note_changed(self.deleted.clone(), Vec::new(), cx);
         if let Some(first) = self.errors.first() {
             crate::notices::show_error(
                 cx,
@@ -568,10 +569,7 @@ mod tests {
     use std::process::Command;
 
     fn chflags(flags: &str, path: &Path) {
-        let ok = Command::new("chflags")
-            .arg(flags)
-            .arg(path)
-            .status()
+        let ok = nf_process::status(Command::new("chflags").arg(flags).arg(path))
             .is_ok_and(|s| s.success());
         assert!(ok, "chflags {flags} {}", path.display());
     }

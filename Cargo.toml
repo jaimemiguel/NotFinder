@@ -11,13 +11,14 @@ members = [
     "crates/nf-discovery",
     "crates/nf-i18n",
     "crates/nf-i18n-macros",
+    "crates/nf-process",
 ]
 default-members = ["crates/notfinder"]
 # Vendored third-party crates are patched in below, not workspace members.
 exclude = ["vendor"]
 
 [workspace.package]
-version = "0.1.33"
+version = "0.1.34"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/PendelinP/NotFinder"
@@ -36,6 +37,7 @@ nf-mtp = { path = "crates/nf-mtp" }
 nf-discovery = { path = "crates/nf-discovery" }
 nf-i18n = { path = "crates/nf-i18n" }
 nf-i18n-macros = { path = "crates/nf-i18n-macros" }
+nf-process = { path = "crates/nf-process" }
 
 # UI
 gpui = "0.2.2"

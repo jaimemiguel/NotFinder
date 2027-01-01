@@ -4,25 +4,34 @@
 //!
 //! The workspace creates one per window and tells it which listing is
 //! active ([`Inspector::set_listing`]); from then on it follows that
-//! listing's focused item and shows or hides itself through
-//! `Workspace::set_right_panel`. Preview content lives in
-//! `preview::pane`, the Information rows in `preview::info`.
+//! listing's focused item, or shows the folder it is in while there is
+//! none (unless it is set to close then), and shows or hides itself through
+//! `Workspace::set_right_panel`. Preview content lives in `preview::pane`,
+//! the Information rows in `preview::info`.
+//!
+//! The item's tags stay up to date apart from the rest of the Information:
+//! a listing reads them again whenever they change, and beside the other
+//! views `preview::file_tags` does.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{
     div, img, prelude::*, px, App, Context, CursorStyle, DragMoveEvent, Entity, FontWeight,
     IntoElement, Render, SharedString, Subscription, WeakEntity, Window,
 };
-use nf_core::info::Fingerprint;
+use nf_core::tags::{Tag, TagChange};
 use nf_core::vfs::Vfs;
 use nf_core::Entry;
+use nf_i18n::tr;
 
 use crate::disk_usage::{DiskUsageEvent, DiskUsageView};
 use crate::duplicates::{DuplicatesEvent, DuplicatesView};
-use crate::listing::{Listing, ListingEvent, ViewMode};
+use crate::listing::{Listing, ListingEvent, TagEdit, ViewMode};
 use crate::pane::TabLocation;
-use crate::preview::info::InfoPanel;
+use crate::prefs::InspectorPrefs;
+use crate::preview::file_tags::FileTags;
+use crate::preview::info::{InfoPanel, InfoSubject};
 use crate::preview::pane::{PreviewPane, PreviewSubject};
 use crate::theme::ActiveTheme;
 use crate::workspace::session::{clamp_inspector_width, DEFAULT_INSPECTOR_WIDTH};
@@ -31,11 +40,47 @@ use crate::workspace::Workspace;
 const PADDING: f32 = 16.0;
 const GRIP: f32 = 6.0;
 
-/// The focused item and where it lives.
+/// The item the inspector shows and where it lives.
 #[derive(Clone)]
 struct Subject {
     entry: Entry,
     remote: Option<Arc<dyn Vfs>>,
+    /// No item is focused: `entry` is the folder the tab is in. Its contents
+    /// are right beside the inspector, so the preview is its icon.
+    is_own_folder: bool,
+}
+
+impl Subject {
+    fn of(listing: &Listing) -> Option<Subject> {
+        let remote = match listing.location() {
+            TabLocation::Remote(remote) => Some(remote.vfs.clone()),
+            _ => None,
+        };
+        let focused = listing.focused_entry().cloned();
+        let is_own_folder = focused.is_none();
+        Some(Subject {
+            entry: focused.or_else(|| listing.own_folder())?,
+            remote,
+            is_own_folder,
+        })
+    }
+
+    /// An item of a view that isn't a listing.
+    fn local(entry: Entry) -> Subject {
+        Subject {
+            entry,
+            remote: None,
+            is_own_folder: false,
+        }
+    }
+
+    /// Whether the subject is on this Mac, and whether it is a focused item.
+    fn local_and_focused(subject: Option<&Subject>) -> (bool, bool) {
+        (
+            subject.is_none_or(|s| s.remote.is_none()),
+            subject.is_some_and(|s| !s.is_own_folder),
+        )
+    }
 }
 
 /// Payload of the grip drag.
@@ -59,7 +104,8 @@ pub struct Inspector {
     /// The duplicates view, when the active tab shows one (spec 40 F29).
     duplicates: Option<Entity<DuplicatesView>>,
     _duplicates_events: Option<Subscription>,
-    _globals: [Subscription; 3],
+    _globals: [Subscription; 4],
+    /// `None` while nothing is focused in a place that is no folder.
     subject: Option<Subject>,
     /// Whether the inspector is currently the workspace's right panel.
     shown: bool,
@@ -70,27 +116,46 @@ pub struct Inspector {
     warmed_up: bool,
     preview: Entity<PreviewPane>,
     info: Entity<InfoPanel>,
+    /// The tags beside a view that doesn't know them.
+    file_tags: Entity<FileTags>,
+    _file_tags_read: Subscription,
+    /// The tags being edited in the picker.
+    tag_edit: Option<TagEdit>,
 }
 
 /// Which parts of the inspector show (`(preview, information)`), or
-/// `None` if it is hidden (spec 32 §1): Preview must be on and an item
-/// focused, Information only adds to it; Column view shows the preview as
-/// its last column, Gallery shows its own (only Information can show
-/// there); remote items have no Information.
+/// `None` if it is hidden (spec 32 §1). Whether an item is `focused` only
+/// matters with `keep_open` off (#108): by default the panel stays, because
+/// one that comes and goes with the focus moves the files away from under
+/// the pointer (#128). Preview must be on, Information only adds to it;
+/// Column view shows the preview as its last column, Gallery shows its own
+/// (only Information can show there); remote items have no Information.
+/// `view_mode` is `None` in a tab without files (Settings).
 pub fn visible_parts(
-    prefs: &crate::prefs::InspectorPrefs,
-    has_focus: bool,
-    view_mode: ViewMode,
+    prefs: &InspectorPrefs,
+    view_mode: Option<ViewMode>,
     local: bool,
+    focused: bool,
 ) -> Option<(bool, bool)> {
-    if !(prefs.preview && has_focus) {
+    if !prefs.preview || !(focused || prefs.keep_open) {
         return None;
     }
-    match view_mode {
+    match view_mode? {
         ViewMode::Columns => None,
         ViewMode::Gallery => prefs.information.then_some((false, local)),
         _ => Some((true, prefs.information && local)),
     }
+}
+
+/// Whether focusing an item is all that is missing for the inspector to show.
+fn waits_for_focus(
+    prefs: &InspectorPrefs,
+    view_mode: Option<ViewMode>,
+    local: bool,
+    focused: bool,
+) -> bool {
+    let shows = |focused| visible_parts(prefs, view_mode, local, focused).is_some();
+    !shows(focused) && shows(true)
 }
 
 impl Inspector {
@@ -103,6 +168,10 @@ impl Inspector {
             this.info.update(cx, |i, _| i.forget_all());
             this.refresh(cx);
         });
+        let tag_colors = cx.observe_global::<crate::tags::ColorsKnown>(|this, cx| {
+            this.read_tags_again(cx);
+        });
+        let file_tags = cx.new(|_| FileTags::default());
         Inspector {
             workspace,
             listing: None,
@@ -111,7 +180,7 @@ impl Inspector {
             _disk_usage_events: None,
             duplicates: None,
             _duplicates_events: None,
-            _globals: [prefs, theme, language],
+            _globals: [prefs, theme, language, tag_colors],
             subject: None,
             shown: false,
             show_preview: false,
@@ -119,6 +188,9 @@ impl Inspector {
             warmed_up: false,
             preview: cx.new(PreviewPane::new),
             info: cx.new(InfoPanel::new),
+            _file_tags_read: cx.observe(&file_tags, |this, _, cx| this.refresh(cx)),
+            file_tags,
+            tag_edit: None,
         }
     }
 
@@ -186,40 +258,56 @@ impl Inspector {
         self.refresh(cx);
     }
 
-    /// Recompute the subject and what is visible.
-    fn refresh(&mut self, cx: &mut Context<Self>) {
-        let prefs = crate::prefs::prefs(cx).inspector.clone();
-        let (subject, view_mode) = match &self.listing {
-            Some(listing) => {
+    /// The settings, as they apply to the active tab.
+    fn prefs(&self, cx: &App) -> InspectorPrefs {
+        let prefs = &crate::prefs::prefs(cx).inspector;
+        let listing = self.listing.as_ref();
+        match listing.and_then(|listing| listing.read(cx).comparison()) {
+            Some((comparison, _)) => prefs.while_comparing(comparison.read(cx).shows_inspector()),
+            None => prefs.clone(),
+        }
+    }
+
+    /// What there is to show in the active tab, and its view; no view in a
+    /// tab without files (Settings).
+    fn subject_and_view(&self, cx: &App) -> (Option<Subject>, Option<ViewMode>) {
+        match (&self.listing, &self.disk_usage, &self.duplicates) {
+            (Some(listing), _, _) => {
                 let listing = listing.read(cx);
-                crate::preview::quicklook::follow(listing);
-                let remote = match listing.location() {
-                    TabLocation::Remote(remote) => Some(remote.vfs.clone()),
-                    _ => None,
-                };
-                let subject = listing.focused_entry().map(|entry| Subject {
-                    entry: entry.clone(),
-                    remote,
-                });
-                (subject, listing.view_mode())
+                (Subject::of(listing), Some(listing.view_mode()))
             }
-            None => {
-                let entry = match (&self.disk_usage, &self.duplicates) {
-                    (Some(view), _) => view.read(cx).selected_entry(),
-                    (None, Some(view)) => view.read(cx).selected_entry(),
-                    (None, None) => None,
-                };
-                let subject = entry.map(|entry| Subject {
-                    entry,
-                    remote: None,
-                });
-                (subject, ViewMode::List)
+            (None, Some(view), _) => {
+                let selected = view.read(cx).selected_entry();
+                (selected.map(Subject::local), Some(ViewMode::List))
             }
-        };
-        let local = subject.as_ref().is_some_and(|s| s.remote.is_none());
-        let parts = visible_parts(&prefs, subject.is_some(), view_mode, local);
+            (None, None, Some(view)) => {
+                let selected = view.read(cx).selected_entry();
+                (selected.map(Subject::local), Some(ViewMode::List))
+            }
+            (None, None, None) => (None, None),
+        }
+    }
+
+    /// Whether the inspector is on, but hidden until an item is focused.
+    pub fn waits_for_focus(&self, cx: &App) -> bool {
+        let (subject, view_mode) = self.subject_and_view(cx);
+        let (local, focused) = Subject::local_and_focused(subject.as_ref());
+        waits_for_focus(&self.prefs(cx), view_mode, local, focused)
+    }
+
+    /// Recompute the subject and what is visible.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        let prefs = self.prefs(cx);
+        if let Some(listing) = &self.listing {
+            crate::preview::quicklook::follow(listing.read(cx));
+        }
+        let (subject, view_mode) = self.subject_and_view(cx);
+        let (local, focused) = Subject::local_and_focused(subject.as_ref());
+        let parts = visible_parts(&prefs, view_mode, local, focused);
         let show = parts.is_some();
-        (self.show_preview, self.show_info) = parts.unwrap_or_default();
+        // Without a subject there is only the hint.
+        (self.show_preview, self.show_info) =
+            parts.filter(|_| subject.is_some()).unwrap_or_default();
 
         self.subject = subject;
         // Unchanged requests are ignored by the pane; settings that change
@@ -231,6 +319,7 @@ impl Inspector {
             .map(|s| PreviewSubject {
                 entry: s.entry.clone(),
                 remote: s.remote.clone(),
+                only_icon: s.is_own_folder,
             });
         if preview_subject.is_some() && !self.warmed_up {
             self.warmed_up = true;
@@ -241,16 +330,57 @@ impl Inspector {
         if !self.show_preview {
             self.preview.read(cx).hide_player();
         }
-        let info_subject = self.subject.as_ref().filter(|_| self.show_info).map(|s| {
-            (
-                s.entry.path.clone(),
-                Fingerprint::new(s.entry.size, s.entry.modified),
-            )
-        });
+        let shown = self.subject.as_ref().filter(|_| self.show_info);
+        let unknown_tags = shown
+            .filter(|_| self.listing.is_none())
+            .map(|s| s.entry.path.as_path());
+        self.file_tags
+            .update(cx, |tags, cx| tags.follow(unknown_tags, cx));
+        let info_subject = shown.map(|s| InfoSubject::new(&s.entry, self.tags_of(&s.entry, cx)));
         self.info
             .update(cx, |i, cx| i.set_subject(info_subject, cx));
         self.set_shown(show, cx);
         cx.notify();
+    }
+
+    /// The tags of `entry` with the ticks of an open picker; `None` while
+    /// they are read.
+    fn tags_of(&self, entry: &Entry, cx: &App) -> Option<Vec<Tag>> {
+        let tags = match &self.listing {
+            Some(_) => &entry.tags,
+            None => self.file_tags.read(cx).tags()?,
+        };
+        let edited = self.tag_edit.as_ref();
+        edited
+            .and_then(|edit| edit.applied(&entry.path, tags))
+            .or_else(|| Some(tags.to_vec()))
+    }
+
+    /// The tag picker opens for `paths`, wherever it is.
+    pub fn start_tag_edit(&mut self, paths: &[PathBuf]) {
+        self.tag_edit = Some(TagEdit::new(paths));
+    }
+
+    /// Show the item as it will be after `change`.
+    pub fn preview_tags(&mut self, change: Option<TagChange>, cx: &mut Context<Self>) {
+        if let Some(edit) = self.tag_edit.as_mut() {
+            edit.change = change;
+            self.refresh(cx);
+        }
+    }
+
+    /// The picker closed. A listing has the new tags already.
+    pub fn end_tag_edit(&mut self, change: Option<&TagChange>, cx: &mut Context<Self>) {
+        if let Some(mut edit) = self.tag_edit.take() {
+            edit.change = change.cloned();
+            self.file_tags.update(cx, |tags, cx| tags.apply(&edit, cx));
+            self.refresh(cx);
+        }
+    }
+
+    /// NotFinder changed files, or knows more tags' colours.
+    pub fn read_tags_again(&self, cx: &App) {
+        self.file_tags.read(cx).read_again();
     }
 
     /// Become (or stop being) the workspace's right panel.
@@ -315,7 +445,9 @@ impl Inspector {
 pub fn header(entry: &Entry, local: bool, cx: &mut App) -> impl IntoElement {
     let theme = cx.theme().clone();
     let icon = crate::icons::entry_icon_at(entry, local, 36, cx);
-    let name: SharedString = if entry.path == std::path::Path::new("/") {
+    let name: SharedString = if !local {
+        entry.name.clone().into()
+    } else if entry.path == std::path::Path::new("/") {
         crate::sidebar::boot_volume_name(cx).into()
     } else {
         nf_core::entry::display_name(&entry.path).into()
@@ -359,7 +491,7 @@ pub fn header(entry: &Entry, local: bool, cx: &mut App) -> impl IntoElement {
                     div()
                         .truncate()
                         .text_size(px(11.))
-                        .text_color(theme.text_dim)
+                        .text_color(theme.text_muted)
                         .child(SharedString::from(details.join(" · "))),
                 ),
         )
@@ -367,9 +499,6 @@ pub fn header(entry: &Entry, local: bool, cx: &mut App) -> impl IntoElement {
 
 impl Render for Inspector {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Some(subject) = self.subject.clone() else {
-            return div().into_any_element();
-        };
         let overlay_open = self
             .workspace
             .upgrade()
@@ -378,7 +507,10 @@ impl Render for Inspector {
         let content_width = width - 2.0 * PADDING;
         self.preview
             .update(cx, |p, cx| p.set_layout(content_width, !overlay_open, cx));
-        let header = self.render_header(&subject, cx);
+        self.info.update(cx, |i, _| i.set_width(content_width));
+        let subject = self.subject.clone();
+        let hint = subject.is_none().then(|| render_hint(cx));
+        let header = subject.map(|s| self.render_header(&s, cx));
         let grip = self.render_grip(cx);
         let preview = self.show_preview.then(|| {
             div()
@@ -412,36 +544,68 @@ impl Render for Inspector {
                     this.set_width(width, cx);
                 }
             }))
-            .child(header)
+            .children(header)
             .children(preview)
             .children(info)
+            .children(hint)
             .child(grip)
-            .into_any_element()
     }
+}
+
+/// What the inspector says while there is nothing to show.
+fn render_hint(cx: &App) -> impl IntoElement {
+    div()
+        .flex_1()
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_size(px(12.))
+        .text_color(cx.theme().text_muted)
+        .child(tr("Nothing selected"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn visibility_rules() {
-        use crate::prefs::InspectorPrefs;
-        let prefs = |preview, information| InspectorPrefs {
+    fn prefs(preview: bool, information: bool) -> InspectorPrefs {
+        InspectorPrefs {
             preview,
             information,
             ..InspectorPrefs::default()
+        }
+    }
+
+    #[test]
+    fn a_comparison_decides_itself_whether_there_is_an_inspector() {
+        let parts = |saved: InspectorPrefs, shows| {
+            visible_parts(
+                &saved.while_comparing(shows),
+                Some(ViewMode::List),
+                true,
+                true,
+            )
         };
+        for saved in [false, true] {
+            assert_eq!(parts(prefs(saved, true), false), None);
+            assert_eq!(parts(prefs(saved, true), true), Some((true, true)));
+            assert_eq!(parts(prefs(saved, false), true), Some((true, false)));
+        }
+    }
+
+    #[test]
+    fn visibility_rules() {
         let both = prefs(true, true);
         assert_eq!(
-            visible_parts(&both, true, ViewMode::List, true),
+            visible_parts(&both, Some(ViewMode::List), true, true),
             Some((true, true))
         );
-        assert_eq!(visible_parts(&both, false, ViewMode::List, true), None);
         assert_eq!(
-            visible_parts(&prefs(true, false), true, ViewMode::List, true),
+            visible_parts(&prefs(true, false), Some(ViewMode::List), true, true),
             Some((true, false))
         );
+        // Settings has no files to show anything of.
+        assert_eq!(visible_parts(&both, None, true, true), None);
         // Without Preview there is no inspector, whatever Information says.
         for view in [
             ViewMode::List,
@@ -451,26 +615,82 @@ mod tests {
         ] {
             for information in [false, true] {
                 assert_eq!(
-                    visible_parts(&prefs(false, information), true, view, true),
+                    visible_parts(&prefs(false, information), Some(view), true, true),
                     None
                 );
             }
         }
         // Column view: the preview is the last column, no inspector.
-        assert_eq!(visible_parts(&both, true, ViewMode::Columns, true), None);
+        assert_eq!(
+            visible_parts(&both, Some(ViewMode::Columns), true, true),
+            None
+        );
         // Gallery: only Information.
         assert_eq!(
-            visible_parts(&both, true, ViewMode::Gallery, true),
+            visible_parts(&both, Some(ViewMode::Gallery), true, true),
             Some((false, true))
         );
         assert_eq!(
-            visible_parts(&prefs(true, false), true, ViewMode::Gallery, true),
+            visible_parts(&prefs(true, false), Some(ViewMode::Gallery), true, true),
             None
         );
         // Remote: no Information.
         assert_eq!(
-            visible_parts(&both, true, ViewMode::List, false),
+            visible_parts(&both, Some(ViewMode::List), false, true),
             Some((true, false))
         );
+    }
+
+    /// Both wishes: a panel that stays (#128) and one that closes (#108).
+    #[test]
+    fn without_a_focused_item_keep_open_decides() {
+        let views = [ViewMode::List, ViewMode::Icons, ViewMode::Gallery];
+        for (view, local) in views.into_iter().flat_map(|v| [(v, true), (v, false)]) {
+            let parts = |keep_open, focused| {
+                let prefs = InspectorPrefs {
+                    keep_open,
+                    ..prefs(true, true)
+                };
+                visible_parts(&prefs, Some(view), local, focused)
+            };
+            assert!(parts(true, true).is_some());
+            assert_eq!(parts(true, false), parts(true, true));
+            assert_eq!(parts(false, true), parts(true, true));
+            assert_eq!(parts(false, false), None);
+        }
+    }
+
+    #[test]
+    fn a_comparison_closes_the_inspector_too_without_a_focused_item() {
+        let prefs = InspectorPrefs {
+            keep_open: false,
+            ..prefs(false, true)
+        }
+        .while_comparing(true);
+        let parts = |focused| visible_parts(&prefs, Some(ViewMode::List), true, focused);
+        assert_eq!(parts(true), Some((true, true)));
+        assert_eq!(parts(false), None);
+    }
+
+    /// ⇧⌘P says so while it has nothing to show or hide.
+    #[test]
+    fn waits_for_focus_only_when_that_is_all_that_is_missing() {
+        let waits = |preview, keep_open, view, focused| {
+            let prefs = InspectorPrefs {
+                keep_open,
+                ..prefs(preview, false)
+            };
+            waits_for_focus(&prefs, view, true, focused)
+        };
+        let list = Some(ViewMode::List);
+        assert!(waits(true, false, list, false));
+        assert!(!waits(true, false, list, true));
+        assert!(!waits(true, true, list, false));
+        assert!(!waits(false, false, list, false));
+        // No inspector there, whatever is focused: Column view has a column
+        // for the preview, Gallery shows only Information, Settings no files.
+        for view in [Some(ViewMode::Columns), Some(ViewMode::Gallery), None] {
+            assert!(!waits(true, false, view, false));
+        }
     }
 }

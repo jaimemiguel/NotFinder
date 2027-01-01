@@ -44,6 +44,11 @@ const fn custom(section: usize, title: &'static str, keywords: &'static str) -> 
 
 pub const ENTRIES: &[Entry] = &[
     // General › Explorer
+    general(
+        0,
+        "Set up like Explorer or Finder",
+        "welcome first start windows switch setup assistant wizard habits",
+    ),
     general(0, "Language", "english german deutsch sprache translation"),
     general(0, "Open Settings in a tab", "window preferences"),
     general(
@@ -65,6 +70,11 @@ pub const ENTRIES: &[Entry] = &[
         0,
         "Default sort order",
         "new tab start sort by name kind date size descending",
+    ),
+    general(
+        0,
+        "Keep folders on top",
+        "first before files directories sort by name finder",
     ),
     general(
         0,
@@ -110,6 +120,12 @@ pub const ENTRIES: &[Entry] = &[
     general(1, "Preview", "space quick look inspector panel"),
     general(
         1,
+        "Keep open without a selection",
+        "pin auto hide close automatically stay preview panel",
+    ),
+    general(1, "Preview folders", "directory directories contents list"),
+    general(
+        1,
         "Preview in Column view",
         "last column photo image finder",
     ),
@@ -117,7 +133,7 @@ pub const ENTRIES: &[Entry] = &[
     general(
         1,
         "Information",
-        "details kind size dates dimensions signature",
+        "details kind size dates dimensions signature tags",
     ),
     // General › Command Palette
     general(2, "Search window opacity", "palette transparency"),
@@ -186,7 +202,7 @@ pub const ENTRIES: &[Entry] = &[
     custom(
         1,
         "Sidebar",
-        "color colour background white tabs path bar inspector folder tree",
+        "color colour background white only tabs path bar inspector folder tree",
     ),
     custom(1, "Text", "color colour letters"),
     custom(1, "Mouseover", "color colour hover highlight"),
@@ -344,6 +360,8 @@ mod tests {
         let inspector = titles("inspector");
         for title in [
             "Preview",
+            "Keep open without a selection",
+            "Preview folders",
             "Preview in Column view",
             "Preview page controls",
             "Information",

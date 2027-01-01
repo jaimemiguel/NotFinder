@@ -38,7 +38,7 @@ pub struct MenuItem {
     pub accent: bool,
     /// Optional small icon glyph drawn before the label.
     pub icon: Option<SharedString>,
-    /// A right-aligned dim hint for a fixed key ("↩", "⌫"). Without one,
+    /// A right-aligned hint for a fixed key ("↩", "⌫"). Without one,
     /// the menu shows the action's current shortcut, if it has one.
     pub hint: Option<SharedString>,
     /// A colour dot before the label (tags).

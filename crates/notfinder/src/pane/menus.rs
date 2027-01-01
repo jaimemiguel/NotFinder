@@ -9,7 +9,7 @@ use nf_i18n::tr;
 use super::location::TabLocation;
 use crate::actions::chrome::{CopyFolderPath, RevealFolderInFinder};
 use crate::actions::tabs::{
-    CloseOtherTabs, CloseTabAt, DuplicateTabAt, NewTab, NewTabIn, SplitTabAt,
+    CloseOtherTabsAt, CloseTabAt, DuplicateTabAt, NewTab, NewTabIn, SplitTabAt,
 };
 use crate::ui::menu_model::{tidy, MenuEntry};
 
@@ -26,7 +26,7 @@ pub fn tab_menu(pane: EntityId, index: usize, tab_count: usize) -> Vec<MenuEntry
     if tab_count > 1 {
         entries.push(MenuEntry::item(
             tr("Close Other Tabs"),
-            CloseOtherTabs { pane, index },
+            CloseOtherTabsAt { pane, index },
         ));
     }
     tidy(entries)

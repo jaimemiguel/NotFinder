@@ -10,6 +10,12 @@ pub struct InspectorPrefs {
     /// Show the inspector with a preview of the focused item (⇧⌘P toggles).
     /// Column view has its own switch.
     pub preview: bool,
+    /// Without a focused item the inspector stays and shows the folder the
+    /// tab is in; off closes it until an item is focused again.
+    pub keep_open: bool,
+    /// The preview of a folder lists what is in it; off shows only the
+    /// folder's icon.
+    pub preview_folders: bool,
     /// Column view shows the preview as its last column (⇧⌘P toggles it
     /// there).
     pub preview_in_columns: bool,
@@ -29,6 +35,8 @@ impl Default for InspectorPrefs {
     fn default() -> Self {
         InspectorPrefs {
             preview: false,
+            keep_open: true,
+            preview_folders: true,
             preview_in_columns: true,
             page_controls: true,
             information: false,
@@ -69,6 +77,15 @@ impl InspectorPrefs {
         let preview = std::mem::replace(self.preview_in(view), true);
         self.information = !(preview && self.information);
     }
+
+    /// These settings while two folders are compared (spec 44), which has a
+    /// switch of its own for the preview.
+    pub fn while_comparing(&self, preview: bool) -> InspectorPrefs {
+        InspectorPrefs {
+            preview,
+            ..self.clone()
+        }
+    }
 }
 
 #[cfg(test)]
@@ -86,6 +103,8 @@ mod tests {
     fn defaults_match_the_spec() {
         let p = InspectorPrefs::default();
         assert!(!p.preview);
+        assert!(p.keep_open);
+        assert!(p.preview_folders);
         assert!(p.preview_in_columns);
         assert!(p.page_controls);
         assert!(!p.information);
@@ -108,6 +127,18 @@ mod tests {
     fn column_view_shows_the_preview_with_an_old_file() {
         let p: InspectorPrefs = serde_json::from_str(r#"{ "preview": false }"#).unwrap();
         assert!(p.preview_in_columns);
+    }
+
+    #[test]
+    fn the_inspector_stays_open_with_an_old_file() {
+        let p: InspectorPrefs = serde_json::from_str(r#"{ "preview": true }"#).unwrap();
+        assert!(p.keep_open);
+    }
+
+    #[test]
+    fn folders_keep_their_preview_with_an_old_file() {
+        let p: InspectorPrefs = serde_json::from_str(r#"{ "preview": true }"#).unwrap();
+        assert!(p.preview_folders);
     }
 
     #[test]

@@ -23,7 +23,8 @@ Where `00-decisions.md` or spec 40 says otherwise, they win.
   right, scrolls vertically when its content is taller than the window, 12 px
   bottom padding.
 - The **Drop Stack** (spec 43) sits below the scrolling part, behind a hairline,
-  and is always in view.
+  and is always in view. Folded it is one line, which opens its panel while the
+  pointer is over it.
 - The first row is a **collapse / expand chevron**: « right-aligned when
   expanded (tooltip "Collapse sidebar"), » centred when collapsed (tooltip
   "Expand sidebar"). Dim, primary colour on hover.
@@ -42,7 +43,7 @@ Where `00-decisions.md` or spec 40 says otherwise, they win.
 > order, F02 a resizable sidebar, F34 a Network section below Servers. The
 > combined order is listed in spec 40 ("Combined sidebar order") and wins over
 > the baseline order below. F40 lets the user drag the sections into an order
-> of their own.
+> of their own. F43 adds Finder's Smart Folders below Saved Searches.
 
 ### Behaviour
 Baseline order, top to bottom:
@@ -165,7 +166,7 @@ Help ([#44](https://github.com/PendelinP/NotFinder/issues/44)).
   icon = its file-type icon (folders get the folder icon). Clicking a folder
   bookmark navigates; clicking a file bookmark opens it in its default app.
   The tooltip shows the real path.
-- **Empty state:** dim hint "Click + to pin a folder" (not shown in the rail).
+- **Empty state:** muted hint "Click + to pin a folder" (not shown in the rail).
 - **Right-click menu** (minimum 180 px wide):
   - Move Up (unless first), Move Down (unless last),
   - a separator (when there is more than one bookmark),
@@ -294,7 +295,7 @@ users):
 - **Right-click a member** › "Remove from Group".
 - **Right-click a group header** › "New Group", separator, "Delete Group".
   Deleting is immediate (no confirmation) and does not touch the files.
-- **Empty group:** dim hint "Right-click a file to add it".
+- **Empty group:** muted hint "Right-click a file to add it".
 - In the rail, each group is a divider followed by its members' icons.
 
 ### Details & edge cases
@@ -322,7 +323,7 @@ Folders**.
   "Recent folders" setting (0–12, default **3**). With 0 the section is hidden.
 - Rows use the generic folder icon and the folder's name ("Macintosh HD" for
   the root). Clicking navigates.
-- **Empty state:** dim hint "No recent folders".
+- **Empty state:** muted hint "No recent folders".
 
 ### Details & edge cases
 - No right-click menu and no way to remove a single entry in the baseline.
@@ -419,7 +420,7 @@ The section contains, in order:
   that themselves contain subfolders; others get an empty slot of the same
   width so names line up. Clicking the triangle expands/collapses that folder
   in place; clicking the row (name/icon) navigates the active pane there.
-- **Empty state:** dim hint "No subfolders".
+- **Empty state:** muted hint "No subfolders".
 
 ### Details & edge cases
 - Subfolder lists are read off the main thread. To know which rows need a

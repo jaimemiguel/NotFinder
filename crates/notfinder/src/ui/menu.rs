@@ -81,7 +81,9 @@ fn selectable(entry: &MenuEntry) -> bool {
 struct Look {
     background: gpui::Hsla,
     text: gpui::Hsla,
-    dim: gpui::Hsla,
+    /// Headings and the fixed keys next to an entry.
+    secondary: gpui::Hsla,
+    disabled: gpui::Hsla,
     border: gpui::Hsla,
     accent: gpui::Hsla,
     on_accent: gpui::Hsla,
@@ -99,7 +101,8 @@ impl Look {
         Look {
             background: style.background,
             text: style.text,
-            dim: style.text.opacity(0.45),
+            secondary: style.secondary_text,
+            disabled: style.text.opacity(0.45),
             border: style.border,
             accent: theme.accent,
             on_accent: theme.on_accent,
@@ -381,7 +384,8 @@ fn hint_for(item: &MenuItem, window: &Window) -> Option<SharedString> {
     (!keys.is_empty()).then(|| keys.join(" ").into())
 }
 
-fn text_width(text: &str, font: f32, window: &Window) -> f32 {
+/// How wide `text` is in the font of the element being drawn.
+pub fn text_width(text: &str, font: f32, window: &Window) -> f32 {
     if text.is_empty() {
         return 0.;
     }
@@ -465,7 +469,7 @@ impl ContextMenu {
                 .flex()
                 .items_center()
                 .text_size(px(11.))
-                .text_color(look.dim)
+                .text_color(look.secondary)
                 .child(label.clone())
                 .into_any_element(),
             MenuEntry::Item(_) | MenuEntry::Submenu { .. } => {
@@ -494,7 +498,7 @@ impl ContextMenu {
                         _ => unreachable!(),
                     };
                 let text_color = if !enabled {
-                    look.dim
+                    look.disabled
                 } else if highlighted {
                     look.on_accent
                 } else if destructive {
@@ -538,10 +542,10 @@ impl ContextMenu {
                         d.child(
                             div()
                                 .flex_none()
-                                .text_color(if highlighted && enabled {
-                                    look.on_accent
-                                } else {
-                                    look.dim
+                                .text_color(match (enabled, highlighted) {
+                                    (false, _) => look.disabled,
+                                    (true, true) => look.on_accent,
+                                    (true, false) => look.secondary,
                                 })
                                 .child(hint),
                         )

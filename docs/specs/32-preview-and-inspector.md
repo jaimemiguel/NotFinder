@@ -24,20 +24,47 @@ All content building runs off the main thread.
   * **Information** — add the focused item's details below the preview. It
     never shows the panel on its own
     ([#100](https://github.com/PendelinP/NotFinder/issues/100)).
+* **Preview folders** (on by default) decides what the preview of a folder is:
+  a list of its contents, or only its icon (4.6). The panel stays either way,
+  so the file list keeps its width between files and folders, ⇧⌘P always has
+  something to show or hide, and a folder's details and tags stay in reach
+  ([#128](https://github.com/PendelinP/NotFinder/issues/128)).
 * **View › Show/Hide Information** hides the details if they show. Otherwise it
   shows them, and turns Preview on as well if that is off, so that the command
   always does something.
 * The inspector is shown when all of these hold:
   * Preview is on;
-  * the active tab has a **focused item** (the item last clicked or reached
-    with the keyboard);
+  * the active tab shows files: every kind of tab but Settings;
   * the active tab is not in Column view — there the preview is shown as the
-    last column instead (section 9).
+    last column instead (section 9);
+  * the active tab's folder isn't being compared. A comparison starts without
+    the inspector, and ⇧⌘P shows it for that comparison only (spec 44).
+* It shows the **focused item** (the item last clicked or reached with the
+  keyboard). **Without one it stays open** and shows the folder the tab is in:
+  its header, its icon in place of the preview, whatever Preview folders says
+  (its contents are right beside it), and its Information. A panel that came
+  and went with the focus would change the width of the file list with every
+  click into empty space and every folder that is opened; in Icon view the
+  icons would wrap differently, so that the next click on the same spot hits
+  another item
+  ([#128](https://github.com/PendelinP/NotFinder/issues/128)).
+  * **Keep open without a selection** (on by default) turned off closes the
+    inspector instead, until an item is focused again, for everyone who would
+    rather have the room
+    ([#108](https://github.com/PendelinP/NotFinder/issues/108)). This goes for
+    every view and for comparisons, too.
+  * ⇧⌘P and Show/Hide Information have nothing to show or hide then while
+    nothing is focused. A notice says what happened: "The preview is on.
+    Select a file to see it." or "The preview is off."
+  * A folder on a server or phone shows its name and icon only.
+  * Where the tab is in no folder (search results, Recents, the Trash, Disk
+    Usage, Duplicates), and when the folder can't be opened, the panel says
+    **"Nothing selected"**, muted and centred.
 * In Gallery view the Preview part is suppressed (Gallery shows its own large
   preview); the inspector still appears if Information is on as well.
 * It follows the **active pane's active tab**. Navigating to another folder
-  clears the focused item, which hides the inspector until something is
-  focused again.
+  clears the focused item, so the inspector shows that folder until something
+  is focused again.
 
 ### Layout
 
@@ -48,19 +75,19 @@ All content building runs off the main thread.
   moving left widens. Clamped to **260–1,100 px**. Double-clicking the grip
   resets to 380 px.
 * **Header**: the item's 36 px icon, then its name (semibold, truncated) and,
-  below it, a dim line "Kind · Size · Modified" (size omitted for folders).
+  below it, a muted line "Kind · Size · Modified" (size omitted for folders).
   The name of the root folder is shown as "Macintosh HD".
 * **Information section**: a small uppercase muted section title
   "INFORMATION", then label/value rows (section 6).
 
 ### Settings/persistence
 
-* The Preview, Preview in Column view and Information toggles: persisted
-  preferences (34). Up to 0.1.32
-  Information showed the panel without Preview, too. Settings from then with
-  only Information on get Preview turned on once, so that the panel doesn't
-  disappear with the update (`inspector.information_needs_preview` marks
-  settings that are past this).
+* The Preview, Keep open without a selection, Preview folders, Preview in
+  Column view and Information toggles: persisted preferences (34). Up to
+  0.1.32 Information showed the panel without Preview, too. Settings from then
+  with only Information on get Preview turned on once, so that the panel
+  doesn't disappear with the update (`inspector.information_needs_preview`
+  marks settings that are past this).
 * Inspector width: persisted with the window session (restored on launch,
   clamped to 260–1,100).
 
@@ -107,6 +134,19 @@ All content building runs off the main thread.
   While loading, the section shows "Loading…". The header's
   kind · size · modified line comes from the listing's own entry data, so it
   is filled even when the Information section is off.
+* The folder the tab is in is read together with its contents, so its details
+  and tags change with them, also while it is compared with another one (spec
+  44). Until it is read, only its name is known.
+* When the shown item itself changes, the old rows stay until the new ones are
+  there.
+* **Tags are not in that cache**, because a change of tags changes neither the
+  size nor the modification time. The Tags row takes them from the listing's own
+  entry data as well, which follows changes made in NotFinder, in Finder and in
+  other apps (40 F38). So the row is there at once, and changing the tags
+  neither reads the other rows again nor builds the preview anew. Disk Usage and
+  Duplicates list items without their tags: there the inspector reads those of
+  the focused item itself, in the background, and again when something changes
+  in its folder.
 * The preview never blocks the main thread; QuickLook calls time out after
   **8 s** (treated as "no preview").
 
@@ -118,8 +158,11 @@ Rules applied in order to the focused path:
 
 1. Metadata unreadable → **No preview** placeholder.
 2. Folder:
-   * an application bundle (`.app`) → its QuickLook thumbnail (as an image);
-   * any other folder → **folder listing** (4.6).
+   * an app or another package (spec 40 F23), such as a Pixelmator Pro
+     document → its QuickLook thumbnail (as an image), and rule 10 if there
+     is none: what's inside a package is never listed;
+   * any other folder → **folder listing**, or only its icon while "Preview
+     folders" is off (4.6).
 3. Name ends with a supported **archive** suffix → **archive listing** (4.7).
 4. Extension is a known **video or audio** type → **media preview** (4.8).
 5. Extension `md`, `markdown`, `mdown`, `mkd` → **Markdown** (4.4), if the file
@@ -193,7 +236,7 @@ Used for local PDFs when Settings › Inspector › "Preview page controls" is o
   (lossy) yields more than 32 replacement characters within the first 8,192
   characters; else it is text.
 * Display: a virtualised list of lines (17 px rows, small monospace font
-  — Menlo), **line numbers** in a right-aligned dim gutter sized to the line
+  — Menlo), **line numbers** in a right-aligned muted gutter sized to the line
   count, no wrapping (long lines clip), tabs expanded to 4 spaces, trailing
   CR/LF stripped. Panel background = theme background, 1 px border, rounded.
   At most **20,000** lines are shown.
@@ -208,7 +251,7 @@ Used for local PDFs when Settings › Inspector › "Preview page controls" is o
   * only for files ≤ **256 KiB** and ≤ **4,000** lines; bigger files show
     plain text in the theme's text colour;
   * a line that fails to highlight is shown plain.
-* If more than 1 MiB exists, a dim footnote under the panel reads
+* If more than 1 MiB exists, a muted footnote under the panel reads
   "Showing the first 1 MB".
 
 ### 4.4 Markdown [important]
@@ -249,11 +292,14 @@ Used for local PDFs when Settings › Inspector › "Preview page controls" is o
 
 ### 4.6 Folder listing [core]
 
-* Header line (dim): "N items" (with "1 item" singular), or **Empty
+* Header line (muted): "N items" (with "1 item" singular), or **Empty
   folder**.
 * Up to **300** entries, hidden (dot) entries skipped, **folders first**, then
   case-insensitive name order. Each row 22 px: 16 px icon + name. If more
   exist: "…and N more".
+* With Settings › Inspector › **"Preview folders"** off: only the folder's
+  96 px icon, centred, without a note. The folder isn't read then. The header
+  and Information don't change.
 
 ### 4.7 Archive listing [important]
 
@@ -290,7 +336,7 @@ Used for local PDFs when Settings › Inspector › "Preview page controls" is o
   menu, any dialog, sidebar menu, shortcut reference, server dialog, …),
   because a native view always draws above GPUI content. Otherwise it is
   paused and hidden.
-* **Details** under the player (label column 84 px, dim; values truncated),
+* **Details** under the player (label column 84 px, muted; values truncated),
   read from Spotlight metadata (`mdls`), each row omitted when unknown:
   Title, Artist, Album, Duration (`m:ss`, or `h:mm:ss` from one hour, rounded
   to whole seconds), Dimensions (`W × H`), Codecs (comma-separated), Bit rate
@@ -298,7 +344,7 @@ Used for local PDFs when Settings › Inspector › "Preview page controls" is o
 
 ### 4.9 No preview [core]
 
-* The item's 96 px icon centred with a dim note "No preview".
+* The item's 96 px icon centred with a muted note "No preview".
 
 ---
 
@@ -333,8 +379,15 @@ Used for local PDFs when Settings › Inspector › "Preview page controls" is o
 | Dimensions | images only: `W × H`, read from the image header (no full decode) |
 | Color | images only: Grayscale, Grayscale + Alpha, RGB, RGB + Alpha, or Other |
 | Signature | apps and files with a code signature: the first signing authority (e.g. "Developer ID Application: …"), "Signed" if no authority line, "Not signed" for unsigned `.app` bundles; omitted for other unsigned items and folders |
+| Tags | always the last row: all Finder tags in the order they were added, each with its coloured dot (outlined for a tag without a colour); `--` without any |
 
-* Rows: label left (dim, fixed), value right (primary, truncated), small text.
+* Tags wrap onto further lines; a tag is never split, and a name wider than the
+  row is cut at the end. The row is there without tags as well, so that it can
+  be used to add one.
+* Pointing at the Tags row shows a **▾ button** at its right end that opens the
+  tag picker (40 F38). It stays visible while the picker is open. There is no
+  button in the Trash.
+* Rows: label left (muted, fixed), value right (primary, truncated), small text.
 * The code-signature check uses the system `codesign` tool and only runs on
   apps and non-folder items, off the main thread.
 
@@ -377,10 +430,10 @@ section 6).
   first item of the selection (sorted) or the focused item.
 * Modal card 420 px wide, centred over a black ~40 % backdrop; surface
   background, strong border, shadow. Header: 48 px icon + name.
-* Rows (label column 84 px, dim):
+* Rows (label column 84 px, muted):
   Kind; Size; Where (parent folder path); Created; Modified; Last opened;
   Dimensions, Color, Signed (when applicable, as in section 6); Owner;
-  Permissions.
+  Permissions; Tags (as in section 6, but only shown: no button).
   * Size, file: `2.4 MB (2,401,337 bytes)` (byte count with thousands
     separators).
   * Size, folder: `1.2 GB on disk · 3,456 items` — computed in the background
@@ -429,6 +482,8 @@ section 6).
   16 px padding, and contains the same header + preview + Information stack.
   Folders get no preview column (the next folder column shows their
   contents). The side inspector is never shown in Column view.
+  While the section shows, the stack ends above the Filter pill or the filter
+  box (14), which would otherwise cover the ▾ button of the Tags row.
 * **Gallery view** shows its own large preview of the focused item (built via
   QuickLook thumbnails, generated even when the Preview setting is off, with
   a 120 ms debounce so only the item the selection settles on is built). The

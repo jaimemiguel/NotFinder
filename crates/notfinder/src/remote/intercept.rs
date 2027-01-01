@@ -158,7 +158,7 @@ pub fn command_kind(command: &Command) -> FileAction {
         | Command::SelectLeftForCompare
         | Command::CompareWithLeft
         | Command::CompareFoldersTab => FileAction::RevealInFinder,
-        Command::Tag(_) | Command::NewTag | Command::EditTags { .. } => FileAction::Tag,
+        Command::Tag(_) | Command::NewTag | Command::EditTags(_) => FileAction::Tag,
         Command::MoveToTrash => FileAction::MoveToTrash,
         Command::DeleteImmediately => FileAction::DeleteImmediately,
         Command::NewFolder => FileAction::NewFolder,
@@ -205,6 +205,7 @@ fn menu_command(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::actions::file_ops::TagPlace;
 
     #[test]
     fn every_menu_command_has_a_guard_kind() {
@@ -228,7 +229,7 @@ mod tests {
             Command::RevealInFinder,
             Command::Tag(nf_core::tags::TagChange::RemoveAll),
             Command::NewTag,
-            Command::EditTags { at: "/a".into() },
+            Command::EditTags(TagPlace::Item("/a".into())),
             Command::MoveToTrash,
             Command::DeleteImmediately,
             Command::NewFolder,

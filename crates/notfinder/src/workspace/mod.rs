@@ -3,7 +3,7 @@
 //!
 //! Files: `layout.rs` (rendering), `actions.rs` (routing commands to the
 //! active pane/tab/listing), `overlays.rs` (palette, dialogs, menus),
-//! `session.rs` and `session_store.rs` (saving the tab layout), `windows.rs` (the open main windows,
+//! `compare.rs` (Compare Folders in the window), `session.rs` and `session_store.rs` (saving the tab layout), `windows.rs` (the open main windows,
 //! front to back), `about.rs` (About panel).
 //!
 //! Extension points:
@@ -15,6 +15,7 @@
 pub mod about;
 mod actions;
 mod chrome;
+mod compare;
 mod drop_stack;
 pub mod external;
 mod file_ops;
@@ -172,6 +173,7 @@ impl Workspace {
             .update(cx, |s, cx| s.set_listing(listing, cx));
         self.sync_title(window, cx);
         self.sync_chrome(cx);
+        self.sync_comparison(cx);
         cx.notify();
     }
 
@@ -220,6 +222,13 @@ impl Workspace {
                 out.push_str(&format!(" icon_size={}", l.icon_size()));
             }
         }
+        if let Some(comparison) = self.comparison(cx) {
+            let state = comparison.read(cx).debug_state();
+            out.push_str(&format!(" compare=[{state}]"));
+        }
+        if self.sidebar.read(cx).shows_drop_stack(cx) {
+            out.push_str(" drop_stack=open");
+        }
         if crate::terminal_bar::is_enabled(cx) {
             let terminal = self.chrome.terminal.read(cx).debug_state();
             out.push_str(&format!(" terminal=[{terminal}]"));
@@ -256,18 +265,14 @@ impl Workspace {
                     .update(cx, |tab, cx| tab.navigate(location, None, cx));
                 self.active_pane().read(cx).focus_active(window, cx);
             }
+            SidebarEvent::OpenFile(path) if crate::smart_folders::location(path).is_some() => {
+                self.active_tab(cx).update(cx, |tab, cx| {
+                    tab.navigate(TabLocation::SmartFolder(path.clone()), None, cx)
+                });
+                self.active_pane().read(cx).focus_active(window, cx);
+            }
             SidebarEvent::OpenFile(path) => {
-                let path = path.clone();
-                let open = cx
-                    .background_executor()
-                    .spawn(async move { nf_macos::open_path(&path) });
-                cx.spawn(async move |_, cx| {
-                    if let Err(e) = open.await {
-                        cx.update(|cx| crate::notices::show_error(cx, e.to_string()))
-                            .ok();
-                    }
-                })
-                .detach();
+                self.open_files(vec![path.clone()], true, window, cx);
             }
             SidebarEvent::ContextMenu { position, target } => {
                 let entries = crate::sidebar::menus::entries(target, cx);
@@ -298,7 +303,8 @@ impl Workspace {
             PaneEvent::LocationChanged if index == Some(self.active_pane) => {
                 self.sync_active(window, cx)
             }
-            PaneEvent::ContentChanged | PaneEvent::LocationChanged => {}
+            PaneEvent::LocationChanged => self.sync_comparison(cx),
+            PaneEvent::ContentChanged => {}
             PaneEvent::ContextMenu { position, item } => {
                 self.show_file_menu(pane, *position, *item, window, cx);
             }

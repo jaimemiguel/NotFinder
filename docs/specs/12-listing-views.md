@@ -138,7 +138,8 @@ Where `00-decisions.md` or spec 40 says otherwise, they win.
 
 ### Column widths and fitting
 - Preferred widths (per pane): Kind **165**, Date Modified **185**,
-  Size **90**. **Name has no width of its own: it fills what is left.**
+  Size **90**. **Name has no width of its own: it fills what is left**, unless
+  the user makes the columns wider than the pane (below).
 - Fitting into the available row width (pane width minus the 24 px row
   padding):
   - if Name would get at least **180 px** with the preferred widths, use them;
@@ -156,7 +157,23 @@ Where `00-decisions.md` or spec 40 says otherwise, they win.
     grows and its right neighbour shrinks by the same amount;
   - Size's right edge (the last column): dragging **left** widens Size (Name
     gives up the space), dragging right narrows it.
-  - No preferred width can go below **50 px**.
+  - No preferred width can go below **50 px**, and Name not below 180 px.
+- **Wider than the pane** ([#161](https://github.com/PendelinP/NotFinder/issues/161)):
+  when the neighbour on the right has nothing left to give, dragging further
+  right pushes it and the columns after it out of view, and the list scrolls
+  sideways. So a long name can be read in full in a small window.
+  - From then on Name has a width of its own, and no column is squeezed: a
+    narrower pane only hides more of the row. In a pane with room to spare
+    Name still fills what is left.
+  - While the columns are wider than the pane, an edge changes only its own
+    column and follows the pointer, as in Finder; also the last one, which
+    then widens its column when dragged right.
+  - Dragging left first brings the hidden columns back into view. Once
+    everything fits, the neighbour gets the space again, and Name fills what
+    is left, as before.
+  - While a column gets narrower, a list that is scrolled sideways stays where
+    it is until the button is released, so the edge stays under the pointer.
+  - Compared folders never get wider than their pane (spec 44).
 - Widths are per pane (resizing in one half of a split leaves the other alone).
   A new pane created by a split copies its source pane's widths. Widths are not
   persisted (each launch starts from the defaults).
@@ -240,6 +257,9 @@ Folder → "Directory". Files by extension (case-insensitive):
 - **None** = folders first, then files, each group by natural name ascending.
   It has no direction.
 - **Name** = natural name order, **folders and files mixed**.
+  **Keep Folders on Top** (off by default, for every tab; also in Settings ›
+  General › Explorer) puts the folders before the files for this and every
+  other key; both groups keep the order of the key.
 - **Kind** = by the Kind label (case-insensitive), folders and files mixed
   (folders sort under "Directory").
 - **Date Modified / Date Created / Date Added / Size** = by that value; items
@@ -255,7 +275,8 @@ Folder → "Directory". Files by extension (case-insensitive):
     Added, Size. The current key is marked (• for None, ▲/▼ for the others,
     accent colour).
     Choosing the current key flips its direction; choosing another selects it
-    ascending. Below a separator: **Group by Kind** with a check mark when on.
+    ascending. Below a separator: **Keep Folders on Top** and **Group by
+    Kind**, each with a check mark when on.
   - there is no way back to None from the header; use the menu.
 - An active filter is re-applied after a sort change.
 
@@ -286,7 +307,7 @@ Folder → "Directory". Files by extension (case-insensitive):
   is kept.
 - When sorting by Kind descending, the section order is reversed.
 - Each section starts with a 24 px header row: the section name in primary
-  text, then "N item(s)" in dim text, small font, on a faint band (border
+  text, then "N item(s)" in muted text, small font, on a faint band (border
   colour at about 33 % opacity). Sections after the first are preceded by one
   empty 24 px spacer row.
 - Header and spacer rows can't be selected, are skipped by the marquee, and
@@ -433,7 +454,7 @@ Apps & Installers and `.pages`/`.numbers`/`.key` documents in Office.)
     settles (so holding an arrow key doesn't render every item) and cached.
   - Until it is ready, or if Quick Look can't produce one, the item's 128 px
     file-type icon is shown.
-  - With nothing focused, dim text "Select an item".
+  - With nothing focused, muted text "Select an item".
 - **Filmstrip** along the bottom: 108 px tall, sidebar background, hairline
   border on top, scrolls horizontally. Each item is 80 px wide: a 44 px icon
   (with the cloud badge, see Icons) above the name in small muted text,
@@ -656,6 +677,12 @@ keyboard:
 - **Folder:** navigates the same tab into it (history entry).
 - **File:** opened with its default application through Launch Services
   (equivalent to `open <path>`).
+- **Finder alias of a folder:** NotFinder goes to that folder, as with a
+  symlink, wherever it is now ([#143](https://github.com/PendelinP/NotFinder/issues/143)).
+  In the list it stays a file: it takes a double-click, and "Open folder in
+  new tab" doesn't know it. Aliases of files and packages open in their app.
+  If the folder is gone or on a drive that isn't connected, macOS takes over
+  as before: it connects to the server or says that the original is missing.
 - **Archive** (a suffix Extract Here understands, spec 20) on this Mac,
   when its default app is Archive Utility (or it has none): extracted in
   place with Extract Here instead; ⌘Z undoes it. The new folder is
@@ -666,7 +693,7 @@ keyboard:
   extracting fails (a read-only folder), the archive goes to its default
   app after all. Another default
   app (Keka, The Unarchiver, …) opens it as before. File › Open in the
-  menu bar is the same as ⌘↓; Context menu › Open always uses the default
+  menu bar is the same as ⌘O or ⌘↓; Context menu › Open always uses the default
   app. Opening the same archive again while it is extracted, or within a
   second after (the third click of a triple-click, key repeat), does
   nothing. An archive extracted this way doesn't count as opened for
@@ -678,7 +705,7 @@ keyboard:
   - **Click** a folder (single click by default; double-click when "Double-click
     to open folders" is on). In Column view a single click opens a column
     instead and a double-click navigates.
-  - **⌘↓** opens the focused item.
+  - **⌘O** or **⌘↓** opens the focused item.
   - **Return**, only when the setting "Return opens items" is on: opens the
     focused item (never the item under the pointer). With the setting off,
     Return renames (see Inline rename).
@@ -693,7 +720,7 @@ keyboard:
   item's preview when turned on. The Windows Explorer preset has other keys for both (35 §4).
 
 ### Details & edge cases
-- ⌘↓ / Return-open act on the focused item only, not on a multi-selection.
+- ⌘O / ⌘↓ / Return-open act on the focused item only, not on a multi-selection.
 - Opening a folder that no longer exists does nothing.
 
 ### Settings/persistence
@@ -849,7 +876,7 @@ keyboard:
   or shows the previous rows).
 
 ### Recommended additions [nice]
-- A centred dim hint in the pane body: "Folder is empty" for an empty readable
+- A centred muted hint in the pane body: "Folder is empty" for an empty readable
   folder; "Can't read this folder" (with the reason, e.g. permission denied)
   when listing fails.
 - If the current folder disappears, navigate the tab to its nearest existing
@@ -878,7 +905,7 @@ text field, dialog or menu has the keyboard. "Focused item" = the anchor item.
 | ⌫ | Enclosing folder (same as ⌘↑) |
 | ⇧⌘G *(R)* | Go to folder (edit the path) |
 | ⇧⌘H / ⇧⌘D / ⌥⌘L / ⇧⌘O / ⇧⌘A *(R)* | Home / Desktop / Downloads / Documents / Applications |
-| ⌘↓ *(R)* | Open focused item |
+| ⌘O, ⌘↓ *(R)* | Open focused item |
 | ⌘↩ / ⇧⌘↩ *(R)* | Open focused folder in a new tab / window |
 | Return | Rename item under pointer, else focused item (or open, with "Return opens items") |
 

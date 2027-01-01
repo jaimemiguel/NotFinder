@@ -16,7 +16,7 @@ pub struct FileOpsState {
     /// Display index of the row whose context menu is open.
     pub(super) menu_target: Option<usize>,
     /// The tag picker is open for items of this listing.
-    pub(super) tag_edit: Option<super::tag_edit::TagEdit>,
+    pub(super) tag_edit: Option<super::tag_edit::OpenPicker>,
     /// Names to select once they are listed.
     pending_select: Option<Vec<String>>,
     /// A new item to rename once it is listed.
@@ -60,6 +60,22 @@ impl Listing {
             return true;
         }
         self.view_mode == super::ViewMode::Columns && self.select_in_column(folder, name, cx)
+    }
+
+    /// The folder was read again: names that still aren't in the list are
+    /// hidden, or a filter leaves them out. They must not be selected later,
+    /// when the user has something else selected. `inside`: its subfolders
+    /// were read, too.
+    pub(super) fn stop_waiting_for_items(&mut self, inside: bool) {
+        let waiting = self.file_ops.pending_select.take();
+        let waiting = waiting.filter(|names| !inside && names.iter().any(|n| n.contains('/')));
+        if waiting.is_none() {
+            self.file_ops.pending_rename = None;
+        }
+        self.file_ops.pending_select = waiting;
+        if inside {
+            self.pending_reveal = None;
+        }
     }
 
     /// Start renaming `name` as soon as it is listed (New Folder / File).

@@ -106,6 +106,7 @@ design work of [marcelkb](https://github.com/marcelkb).
 | F38 | Finder tags: several per item, own names, undo, dots, a column | P1 | context menu, file operations, listing views, sorting, Spotlight |
 | F40 | Reorder the sidebar's sections | P1 | sidebar, folder picker, prefs |
 | F41 | Folders with their own view | P1 | tabs, listing views, sorting, toolbar, menus, keymap, session |
+| F43 | Finder's Smart Folders | P1 | sidebar, tabs, list view, path bar, Spotlight, opening files, menus |
 
 ### Combined sidebar order
 
@@ -122,11 +123,12 @@ reads top to bottom, unless the user dragged the sections into another order
 5. **Groups** (when that feature is on)
 6. **Recent Folders** (spec 13; titled "Recents" before F27)
 7. **Saved Searches** (only once one exists, F14)
-8. **Cloud** (only when a provider is present)
-9. **This Mac** (only while the Explorer folder tree is on, F01)
-10. **Servers**: mounted network shares, saved SFTP servers, Connect to Server…
-11. **Network**: the computers on the local network (F34; on by default)
-12. the optional bottom-of-sidebar folder tree, if that preference is on
+8. **Smart Folders** (only once Finder saved one, F43)
+9. **Cloud** (only when a provider is present)
+10. **This Mac** (only while the Explorer folder tree is on, F01)
+11. **Servers**: mounted network shares, saved SFTP servers, Connect to Server…
+12. **Network**: the computers on the local network (F34; on by default)
+13. the optional bottom-of-sidebar folder tree, if that preference is on
 
 Below all of these, outside the scrolling part, sits the **Drop Stack** (doc 43).
 
@@ -819,7 +821,7 @@ search used often had to be typed again each time.
 * The same query for the same place exists once. Saving it again keeps its
   place in the list and takes the new name, if one was typed.
 * A **Saved Searches** sidebar section appears once at least one search
-  exists, after Recent Folders and before Cloud. Rows are listed in the order
+  exists, after Recent Folders and before Smart Folders (F43). Rows are listed in the order
   they were saved. Each shows its name, or else "query" in Folder, "query" in
   all of Folder, or "query" in Home (query in curly quotes, folder by display
   name). A Find Files search without a name goes by its file name field, or
@@ -1138,7 +1140,7 @@ was empty (app background colour only).
 
 ### Behaviour
 
-* The strip shows the **active tab's folder as a full path**, centred, in dim
+* The strip shows the **active tab's folder as a full path**, centred, in muted
   text, clear of the traffic lights (about 80 px of padding on each side).
   * Local folder: the absolute path (no `~` abbreviation).
   * SFTP folder: `sftp://user@host:port/path` (`user@` only when a user is
@@ -1265,6 +1267,8 @@ for example to sort a project's files by date across subfolders.
   deeper down appear after a manual refresh.
 * Only for local folder tabs (not remote, Settings or search results). The
   state is not saved in the session.
+* While the folder is compared with another one, the command switches the
+  comparison's Subfolders instead (spec 44).
 * Inline rename of a nested entry renames the file in its own subfolder.
 
 ### Shortcuts
@@ -1315,6 +1319,11 @@ one shared icon, and a click went inside them.
   packages practically always have one.
 * Package detection applies in both the fast first listing pass and the full
   metadata pass, so a package never flickers as a folder.
+* The preview, Get Info, flat view, the sidebar's folder tree, Find Files,
+  Find Duplicates and Open in the context menu ask macOS, too. Only where
+  there is just a name, or where asking for each folder takes too long (the
+  command palette, the Disk Usage scan, naming copies), a list of known
+  extensions decides (`nf_core::kind`).
 * Remote tabs (SFTP, phones) don't detect packages; their folders stay
   folders.
 * Any code path that opens a path after a plain "is it a folder?" check must
@@ -2427,8 +2436,14 @@ version, a date, the extension) looked the same:
 * **Names lose their middle, not their end**, as in Finder:
   "Riverside_Libr…Level_1_v4.pdf". This applies to file and folder names in
   every view; the List view's other columns (Kind, dates, …) are still cut at
-  the end. A letter and its accents are never split (macOS often stores "ü" as
+  the end, except for folders (next point). A letter and its accents are never split (macOS often stores "ü" as
   "u" + "¨"), nor are joined emoji.
+* **Folders lose their middle too**: Found in (F19, F27) and Where in Disk
+  Usage (F28) and Duplicates (F29). Similar folders often differ only at the
+  end: "~/business/…/version_1.1". While something is missing, pointing at the
+  folder shows all of it as a tooltip, over several lines if it is wider than
+  480 px. A folder that fits has no tooltip. (Asked for in
+  [#144](https://github.com/PendelinP/NotFinder/issues/144).)
 * The preview column still fills the rest of the row (at least 320 px).
   When the columns grow, it moves right and the row of columns scrolls
   sideways.
@@ -2454,7 +2469,10 @@ version, a date, the extension) looked the same:
 
 * Shortening in the middle: names that fit are kept, both ends stay, the
   result never exceeds the width, uneven character widths, accents and
-  joined emoji stay whole (`nf_core::truncate`).
+  joined emoji stay whole, folders that differ deep down stay apart
+  (`nf_core::truncate`).
+* The room for Where next to the other columns (`disk_usage/list.rs`,
+  `duplicates/rows.rs`).
 * The width rules: default, widths by position, bounds, ⌥-drag as the new
   default, fitting per folder, a set width lasting until the folder changes
   while fitting, switching the setting, the fitted width and the room for a
@@ -2506,7 +2524,9 @@ them into the order you read them in. (Asked for in
 * Resizing follows the new neighbours: between two columns the boundary
   follows the pointer; beside Name, the other column changes and Name makes
   up for it; the last column's edge widens it when dragged left. When Name
-  is last, its right edge is the end of the row and has no handle.
+  is last, its right edge is the end of the row: dragging it right makes the
+  row wider than the pane (spec 12 "Column widths and fitting"), dragging it
+  left only takes that back.
 * Files are dragged from, dropped on and renamed in the Name cell, and a
   marquee starts outside it, wherever Name is.
 * While a label is dragged nothing under the pointer lights up; the wheel
@@ -2672,6 +2692,31 @@ file after file took the context menu each time.
   inside the window.
 * Not in the Trash (⌃T says so), and not on servers and phones.
 
+### In the inspector and Get Info
+
+Asked for in [#66](https://github.com/PendelinP/NotFinder/issues/66): seeing an
+item's tags without the Tags column, and changing them right there.
+
+* **Tags is the last row** of the inspector's Information section, also in the
+  preview column of Column view, and of Get Info (specs 29 and 32 §6). It names
+  all tags with their colours, not only three, over several lines if needed.
+  **Without tags the row is there too**, with `--`.
+* **In the inspector the row can be changed:** pointing at it shows the same
+  ▾ button as in the Tags column, and a click opens the same tag picker at the
+  row, above it when there is no room below. Every tick shows in the row right
+  away. When the row gets another line, the picker makes room for it at its
+  lower end; its list stays under the pointer.
+* **The button is for the item the inspector shows, and only for that one**, also
+  when several are selected: the inspector shows only one. ⌃T and the Tags
+  column change the whole selection.
+* **Get Info only shows them**, because the app has one overlay at a time.
+* The row follows every change like the dots do: the picker, ⌃T, the menu, the
+  Tags column, undo and redo, Finder and other apps.
+* The same applies to Disk Usage and Duplicates, whose lists have no tags. There
+  the picker offers the tags on the item, the user's own and the colour tags.
+* The row is there for items in the Trash as well, but without the button. Not on
+  servers and phones, which have no Information section.
+
 ### Names
 
 * Names are the same tag regardless of case and of how accents are stored, as
@@ -2745,8 +2790,13 @@ file after file took the context menu each time.
 * ✓ and the action behind it, Remove All Tags (`workspace/file_ops_tags.rs`);
   a known name in the dialog (`dialogs/new_tag.rs`).
 * The picker's rows, ticks and the change they make
-  (`dialogs/tag_picker/model.rs`), its place (`dialogs/tag_picker/place.rs`);
-  several tags in one undo step (`ops/tagging.rs`).
+  (`dialogs/tag_picker/model.rs`), its place, also at a cell that grows
+  (`dialogs/tag_picker/place.rs`); several tags in one undo step
+  (`ops/tagging.rs`).
+* The row in both presentations, with and without tags (`nf-core/src/info`);
+  a change of tags is no other item, no button in the Trash
+  (`preview/info.rs`); ticks show on the edited items only
+  (`listing/tag_edit.rs`).
 
 ---
 
@@ -3006,14 +3056,14 @@ Four rows in Settings › General › Explorer (spec 34 §4.1):
   status flash). Search-results tabs refuse pastes (F19); phone and SFTP tabs
   route pastes to upload/download (doc 41).
 * **Status bar text** with nothing selected, in priority order: Settings tab →
-  search-results tab (Searching… / N items found, F19) → Recents, the Trash
+  search-results tab or Smart Folder (Searching… / N items found, F19, F43) → Recents, the Trash
   and remote tabs (count only, F27, F33) → drive root (F13) → local folder (F12).
 * **Selection colours:** F06 (unselected names in normal text) + F15
   (selected-row background and optional text colour) + F16 (blue fallback);
   F24 picks among presets using the same brightness rule as F16. F39 never
   paints selected rows.
 * **Sidebar:** F01 tree slots appear on F11 drives, F25 favorites, bookmarks,
-  groups, recent folders, cloud, shares; F02 lets the tree grow; F14 adds a section;
+  groups, recent folders, cloud, shares; F02 lets the tree grow; F14 and F43 add a section each;
   F34 adds Network below Servers, and its shares mount into Servers; F37
   reorders the rows of Favorites, F40 the sections;
   phones (doc 41) sit in F11's Devices section.
@@ -3023,3 +3073,174 @@ Four rows in Settings › General › Explorer (spec 34 §4.1):
   (F22) leaves it alone.
 * **Navigation from outside the listing** (sidebar, palette, F14, F18) while a
   phone or SFTP tab is active turns that tab into a Mac tab (doc 41).
+
+---
+
+## F42 · What are you used to? (the first start)
+
+**Priority:** P1
+
+**Baseline.** The folder tree, Explorer's shortcuts, the double-click and
+Finder's colours are all there, but off, in four different places in Settings.
+Newcomers don't find them and take NotFinder for something it isn't. (From the
+comments on a [video about NotFinder](https://www.youtube.com/watch?v=aW8aXYxDZtg);
+mockups in `docs/mockups/first-start.html`.)
+
+### Behaviour
+
+* **At the very first start** a question lies over the main window: "Welcome to
+  NotFinder. What are you used to?", with two cards, **Windows Explorer** and
+  **Finder**, and a small picture on each.
+* **Picking a card changes the window behind it at once.** Below the cards
+  four switches appear, set to match, and each works right away, too:
+
+  | Switch | Windows Explorer | Finder | Setting |
+  | :-- | :-- | :-- | :-- |
+  | Folder tree in the sidebar | on | off | General › Sidebar › Explorer folder tree |
+  | Windows shortcuts | on | off | The preset on the Keybinds page |
+  | Double-click to open folders | on | on | General › Explorer |
+  | Finder's colors | off | on | Finder Light and Finder Dark, matching macOS (F24) |
+
+* **Start** keeps it. A notice says where to change it later, and which key
+  shows all shortcuts.
+* **Skip** and Esc go back to how it was before the first card was picked. So
+  whoever skips has the defaults: no tree, macOS shortcuts, a single click opens
+  folders, NotFinder's own colours.
+* **Keys:** ← picks Windows Explorer, → Finder, ↩ is Start, Esc is Skip.
+* **Asking again:** Settings › General › Explorer › **Set up like Explorer or
+  Finder** has a button, **Choose…**. It asks the same in the front main window,
+  without the welcome; the buttons are "Done" and "Cancel", and no notice
+  follows.
+
+### Details & edge cases
+
+* **Only once, and never after an update.** It is asked by itself when none of
+  `session.json`, `prefs.json`, `theme.json` and `keymap.json` exists. Everyone
+  who used an earlier version has at least the session. Whoever quits while it is
+  open isn't asked again; the button in Settings remains.
+* **A click beside it doesn't close it**, unlike other dialogs, and doesn't
+  reach what is behind it. After a stray click it would be gone for good.
+* **The backdrop is as light as the palette's**, so that the changes behind it
+  can be seen.
+* **One at a time.** "Choose…" while it is open brings its window to the front.
+* **Another overlay in its place** (such as the shortcut reference from the
+  menu) or closing the window counts as Skip.
+* **Own colours stay.** "Finder's colors" off leaves the colours as they were.
+  Only if those were Finder's, the default themes come (00-decisions #9). Menu
+  style, sidebar colour, icons and own shortcuts are never touched.
+* **macOS changes between light and dark** while it is open: the colours follow,
+  also after Skip.
+* **A low window:** the cards and switches scroll, the buttons stay in view.
+* Turning the folder tree off scrolls the sidebar back to the top: the row in
+  This Mac that it had scrolled to is gone.
+
+### Settings/persistence
+
+* No setting of its own. What was picked is saved with Start, in `prefs.json`,
+  `keymap.json` and `theme.json`; while trying out, nothing is.
+
+### Tests
+
+* What each card sets, in light and dark mode; that each switch changes only its
+  own setting; own colours stay, and Finder's give way to the defaults
+  (`setup.rs`).
+* It is only asked while none of the four files exists (same file).
+
+---
+
+## F43 · Finder's Smart Folders
+
+**Priority:** P1
+
+**Origin:** [issue #110](https://github.com/PendelinP/NotFinder/issues/110)
+(mockups in `docs/mockups/smart-folders.html`).
+
+**Baseline.** Finder saves a search as a Smart Folder, a `.savedSearch` file,
+usually in `~/Library/Saved Searches`. NotFinder showed such a file as any
+other and handed it to Finder.
+
+### Behaviour
+
+* A **Smart Folders** sidebar section appears once Finder saved one, after Saved
+  Searches (F14) and before Cloud. Rows are sorted by name, as in Finder, and
+  have the icon macOS gives the file. The tooltip is the name.
+* **At most six rows**, then **Show All N**. It shows them all, with **Show
+  Fewer** below; the choice is remembered.
+* **Clicking a row** shows what the Smart Folder finds in the active tab, like
+  any sidebar navigation. The row is highlighted while the tab shows it; clicking
+  it again searches again.
+* **The results** look like a results tab (F19): Name, Found in, Date Modified,
+  Size, but the **newest first**. At most 2,000 items (00-decisions #10), those
+  changed last; the status bar says "6 items found", or "First 2,000 items found".
+* **Path bar:** the name and, dimmed, where it looks: "Tax receipts · Smart
+  Folder, searches Documents and Downloads" ("this Mac", "your home folder",
+  "Documents and 2 more folders"). At the right **Edit in Finder…**, called
+  Edit… below 640 px; a narrow pane has it only in the empty-area menu.
+* **Edit in Finder…** opens the Smart Folder in Finder, and a notice says how to
+  go on there: Show Search Criteria in the ⋯ menu. `search.edit` (F14) does the
+  same. NotFinder never changes, renames or deletes the file, and doesn't turn it
+  into a search of its own: Finder's criteria have no equal among the operators.
+* **Right-click** on a row: **Open in New Tab**, separator, **Edit in Finder…**,
+  **Reveal in Finder**.
+* **A `.savedSearch` file anywhere else** opens the same way: double-click, Open
+  in the menu, ↩ in the palette, a bookmark. Open With › Finder still opens it in
+  Finder. Its kind is "Smart Folder".
+
+### How it searches
+
+* The file has the search as a raw Spotlight query (`RawQueryDict` › `RawQuery`;
+  older files `RawQuery`). `mdfind` runs it as it is, so NotFinder finds what
+  Spotlight finds, and nothing Spotlight doesn't know.
+* **Where it looks** is in `SearchCriteria` › `FXScopeArrayOfPaths`, which Finder
+  goes by. `RawQueryDict` › `SearchScopes` counts only if that is missing.
+* **`-literal` is needed.** Without it `mdfind` reads the query as if it was
+  typed, and dates such as `InRange(…)` find nothing, without an error.
+* `mdfind` doesn't know `UserFilesOnly` and `FinderFilesOnly`. The first one adds
+  `kMDItemSupportFileType != "MDSystemFile"`, Spotlight's own mark for the files
+  of macOS; the second leaves out hidden files and the insides of packages. Both
+  count as on when the file doesn't say.
+* **When it searches:** when the tab opens or comes back to the front, on
+  Refresh, and when the Smart Folder's file changes. Not every few seconds like
+  Recents: it may search the whole Mac.
+* **Spotlight can hang**, for every app on the Mac and for minutes. So the tab
+  waits 20 seconds and then says so, and doesn't try again by itself. `mdfind` is
+  never stopped halfway through its answer.
+* A Smart Folder without criteria (the query is `true`) finds nothing, without
+  asking Spotlight: every file on the Mac is no help.
+
+### Details & edge cases
+
+* What can go wrong, each with the buttons that help:
+
+  | | Says | Buttons |
+  | :-- | :-- | :-- |
+  | Spotlight refuses the query, or the file has none | Can't Run This Smart Folder | Edit in Finder…, Try Again |
+  | The file may not be read | No Permission | Reveal in Finder, Try Again |
+  | macOS keeps NotFinder out | as for a folder (00-decisions #14) | Open Privacy Settings, Try Again |
+  | The file is gone | Smart Folder Not Found | Try Again |
+  | No answer in time | Spotlight Doesn't Answer | Try Again |
+  | Nothing found, and the startup disk isn't indexed | Spotlight Is Turned Off | Open Spotlight Settings, Try Again |
+  | Nothing found, and one of its places is on a drive that isn't indexed | “Photo Drive” Isn't Indexed | Open Find Files (in that place), Open Spotlight Settings |
+
+* Spotlight answers for a drive it doesn't index as if it was empty, so
+  `mdutil -s` is asked when nothing was found. If it found something elsewhere,
+  the drive isn't mentioned.
+* A place that no longer exists, or is on a drive that isn't connected, finds
+  nothing.
+* New, renamed and deleted Smart Folders show within two seconds, also when
+  `~/Library/Saved Searches` didn't exist before.
+* The results aren't a folder: pasting and new items are refused (F19).
+* Tabs of a Smart Folder aren't restored at the next start, like results tabs.
+
+### Settings/persistence
+
+* `prefs.json`, `sidebar.all_smart_folders`: all are shown (default off).
+
+### Tests
+
+* Reading files of today's and of older versions of Finder, broken ones, and
+  ones without criteria; the arguments for `mdfind`.
+* The newest are kept; hidden files and the insides of packages go.
+* A command that doesn't end isn't waited for; an error isn't an empty answer.
+* Order and number of the rows; what the path bar says; which files open as a
+  Smart Folder; which buttons an error has.

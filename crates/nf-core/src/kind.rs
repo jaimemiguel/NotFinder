@@ -45,6 +45,7 @@ const PACKAGE_EXTENSIONS: &[&str] = &[
     "vmwarevm",
     "pvm",
     "utm",
+    "pxd",
 ];
 
 /// True if a folder with this extension is a package.
@@ -86,6 +87,7 @@ pub fn describe(name: &str, is_dir: bool, is_package: bool) -> String {
         "mp3" | "wav" | "flac" | "aac" | "m4a" | "ogg" => tf!("{upper} Audio"),
         "zip" | "tar" | "gz" | "7z" | "rar" | "bz2" | "xz" | "dmg" => tf!("{upper} Archive"),
         "app" => tr("Application").into(),
+        "savedsearch" => tr("Smart Folder").into(),
         e if SOURCE_CODE.contains(&e) => tr("Source Code").into(),
         _ => tf!("{upper} File"),
     }
@@ -139,6 +141,7 @@ mod tests {
         assert!(is_package_extension("app"));
         assert!(is_package_extension("APP"));
         assert!(is_package_extension("dSYM"));
+        assert!(is_package_extension("pxd"));
         assert!(!is_package_extension("txt"));
     }
 
@@ -159,5 +162,7 @@ mod tests {
         assert_eq!(describe("data.xyz", false, false), "XYZ File");
         assert_eq!(describe("Makefile", false, false), "Document");
         assert_eq!(describe("disk.dmg", false, false), "DMG Archive");
+        let smart = describe("Unpaid invoices.savedSearch", false, false);
+        assert_eq!(smart, "Smart Folder");
     }
 }

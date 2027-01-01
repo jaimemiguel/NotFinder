@@ -3,7 +3,8 @@
 //!
 //! * Nothing is ever overwritten: copies are staged under a hidden name and
 //!   published with an exclusive rename; moves are exclusive renames.
-//! * Replace sends the existing item to the Trash first.
+//! * Replace sends the existing item to the Trash first. On a drive without
+//!   a Trash it is refused: the item stays, and the others are transferred.
 //! * Across volumes a move is a flushed copy, then the deletion of exactly
 //!   those sources that are still as they were read.
 //!
@@ -21,6 +22,7 @@ use nf_i18n::{quoted, tf, tr, tr_in};
 use super::copy::{copy_item, sweep_stale_staging, CopyContext};
 use super::fingerprint::{fingerprint, Fingerprint};
 use super::flush;
+use super::journal::items;
 use super::naming;
 use super::progress::{walk_size, CancelToken, Progress};
 use super::remove::remove_tree;
@@ -102,9 +104,22 @@ pub struct Outcome {
     /// The sources that a problem kept from arriving.
     pub failed: Vec<PathBuf>,
     pub cancelled: bool,
+    /// Names whose existing item wasn't replaced, because its drive has no
+    /// Trash. [`run_all`] turns them into one of the `problems`.
+    pub kept: Vec<String>,
 }
 
 impl Outcome {
+    /// Of a transfer that couldn't start because `source` can't be read.
+    pub fn failure(mode: Mode, source: &Path, reason: String) -> Outcome {
+        let (action, name) = (verb(mode), crate::entry::display_name(source));
+        Outcome {
+            problems: vec![tf!("Couldn't {action} {}: {reason}", quoted(&name))],
+            failed: vec![source.to_path_buf()],
+            ..Outcome::default()
+        }
+    }
+
     /// Add what the next transfer of the same operation did.
     pub fn append(&mut self, next: Outcome) {
         self.placed.extend(next.placed);
@@ -134,7 +149,48 @@ fn resolved(path: &Path) -> Option<PathBuf> {
 /// stop the others. Cancelling stops after the current chunk; finished
 /// items stay (and are in the outcome).
 pub fn run(req: &Request, trash: &dyn Trash, progress: &Progress, cancel: &CancelToken) -> Outcome {
+    run_all(std::slice::from_ref(req), trash, progress, cancel)
+}
+
+/// Run transfers of one mode into several folders as one: with one size for
+/// the progress, and one message about what stayed.
+pub fn run_all(
+    requests: &[Request],
+    trash: &dyn Trash,
+    progress: &Progress,
+    cancel: &CancelToken,
+) -> Outcome {
     let mut out = Outcome::default();
+    let finished = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let stop = || finished.load(Ordering::Relaxed) || cancel.is_cancelled();
+            for item in requests.iter().flat_map(|req| &req.items) {
+                walk_size(&item.source, progress, &stop);
+            }
+            progress.set_total_known();
+        });
+        for req in requests {
+            run_one(req, trash, progress, cancel, &mut out);
+            if out.cancelled {
+                break;
+            }
+        }
+        finished.store(true, Ordering::Relaxed);
+    });
+    if let Some(req) = requests.first() {
+        explain_kept(&mut out, req);
+    }
+    out
+}
+
+fn run_one(
+    req: &Request,
+    trash: &dyn Trash,
+    progress: &Progress,
+    cancel: &CancelToken,
+    out: &mut Outcome,
+) {
     let dest_canon = match fs::metadata(&req.dest) {
         Ok(meta) if meta.is_dir() => fs::canonicalize(&req.dest).unwrap_or(req.dest.clone()),
         _ => {
@@ -142,34 +198,55 @@ pub fn run(req: &Request, trash: &dyn Trash, progress: &Progress, cancel: &Cance
                 "The destination folder {} no longer exists",
                 quoted(&crate::entry::display_name(&req.dest))
             ));
-            out.failed = req.items.iter().map(|i| i.source.clone()).collect();
-            return out;
+            let sources = req.items.iter().map(|i| i.source.clone());
+            out.failed.extend(sources);
+            return;
         }
     };
     sweep_stale_staging(&req.dest);
-    let finished = AtomicBool::new(false);
-    std::thread::scope(|scope| {
-        scope.spawn(|| {
-            let stop = || finished.load(Ordering::Relaxed) || cancel.is_cancelled();
-            for item in &req.items {
-                walk_size(&item.source, progress, &stop);
-            }
-            progress.set_total_known();
-        });
-        for item in &req.items {
-            if cancel.is_cancelled() {
-                out.cancelled = true;
-                break;
-            }
-            let before = (out.placed.len(), out.problems.len());
-            transfer_item(req, item, &dest_canon, trash, progress, cancel, &mut out);
-            if out.placed.len() == before.0 && out.problems.len() > before.1 {
-                out.failed.push(item.source.clone());
-            }
+    for item in &req.items {
+        if cancel.is_cancelled() {
+            out.cancelled = true;
+            break;
         }
-        finished.store(true, Ordering::Relaxed);
-    });
-    out
+        let before = (out.placed.len(), out.problems.len() + out.kept.len());
+        transfer_item(req, item, &dest_canon, trash, progress, cancel, out);
+        let problems = out.problems.len() + out.kept.len();
+        if out.placed.len() == before.0 && problems > before.1 {
+            out.failed.push(item.source.clone());
+        }
+    }
+}
+
+/// One message for everything that stayed because the drive has no Trash,
+/// before the other problems.
+fn explain_kept(out: &mut Outcome, req: &Request) {
+    let kept = std::mem::take(&mut out.kept);
+    if kept.is_empty() {
+        return;
+    }
+    let drive = match crate::volumes::drive_name(&req.dest) {
+        Some(name) => quoted(&name),
+        None => tr("the drive").to_string(),
+    };
+    let mut text = match kept.as_slice() {
+        [name] => tf!(
+            "{} wasn't replaced: {drive} has no Trash, so the version there would be gone for good.",
+            quoted(name)
+        ),
+        _ => tf!(
+            "{} weren't replaced: {drive} has no Trash, so the versions there would be gone for good.",
+            items(kept.len())
+        ),
+    };
+    if !out.placed.is_empty() && out.problems.is_empty() && !out.cancelled {
+        text.push(' ');
+        text.push_str(match req.mode {
+            Mode::Copy => tr("Everything else was copied."),
+            Mode::Move => tr("Everything else was moved."),
+        });
+    }
+    out.problems.insert(0, text);
 }
 
 fn transfer_item(
@@ -237,6 +314,10 @@ fn transfer_item(
                     original: target.clone(),
                     in_trash,
                 }),
+                Err(e) if e.kind() == io::ErrorKind::Unsupported => {
+                    out.kept.push(name);
+                    return;
+                }
                 Err(e) => {
                     out.problems.push(tf!(
                         "Couldn't move the existing {} to the Trash ({}), so it was left in place",

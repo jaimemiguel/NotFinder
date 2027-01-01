@@ -38,8 +38,8 @@ crates/
   notfinder/               the app binary: GPUI views, actions, keymap, settings
   nf-core/                 files & folders: listing, entries, sorting, naming,
                            file operations + undo journal, sizes, disk usage scans
-                           and treemap layout, duplicate search, volumes, vfs trait,
-                           the Drop Stack's rules
+                           and treemap layout, duplicate search, comparing two
+                           folders, volumes, vfs trait, the Drop Stack's rules
   nf-search/               file index, fuzzy matching, query operators, frecency
   nf-theme/                theme model (plain RGBA), presets, persistence
   nf-macos/                safe wrappers for AppKit/Foundation/LaunchServices/
@@ -49,6 +49,8 @@ crates/
   nf-i18n/                 the language of the interface: tr, tf!, formats, and the
                            translations (languages/*.po, one file per language);
                            nf-i18n-macros/ has the tf! macro
+  nf-process/              starts other programs so that none of them gets the
+                           pipes of another
   nf-discovery/            computers on the local network (F34): Bonjour (dns_sd)
                            and WS-Discovery (Windows PCs) on background threads,
                            merged into one list of hosts
@@ -62,8 +64,9 @@ docs/specs/                behavioural feature specs (what to build, not how)
 ```
 
 Dependency direction: `notfinder` → (`nf-*`). Library crates never depend on
-`notfinder` or on `gpui`. `nf-remote` and `nf-mtp` depend on `nf-core` and
-`nf-i18n` only; `nf-i18n` and `nf-discovery` on none of ours (but the macro).
+`notfinder` or on `gpui`. `nf-remote` and `nf-mtp` depend on `nf-core`,
+`nf-i18n` and `nf-process` only; `nf-i18n`, `nf-process` and `nf-discovery` on
+none of ours (but the macro).
 
 ## The app crate (`crates/notfinder/src`)
 
@@ -115,6 +118,7 @@ workspace/                 root view of the main window
   overlays.rs                overlay layer: Modal / Top (palette) / At(point)
   file_ops*.rs               file commands, copy/move/paste, context menus (spec 21)
   drop_stack.rs              the Drop Stack's commands and deliveries (spec 43)
+  compare.rs                 starts, pauses and ends comparing the panes (spec 44)
   session.rs                 what is saved of one window; restoring it
   session_store.rs           session.json: every main window
   windows.rs                 the open main windows, front to back
@@ -138,7 +142,8 @@ listing/                   the folder content of one tab (its mod.rs lists the
                              a folder's own view and the tab's (F41, folder_view.rs),
                              Recents (F27, polled Spotlight query), the Trash
                              (F33), metadata columns (F30, media.rs), the
-                             columns' order (F36, header_order.rs), the dots of
+                             columns' order (F36, header_order.rs), a list that is
+                             compared (spec 44, compared.rs), the dots of
                              Finder tags (F38, tag_dots.rs) and editing them in the
                              Tags column (tag_edit.rs)
 palette/                   ⌘P / ⌘F command palette, file index service, frecency
@@ -146,7 +151,10 @@ preview/                   preview types (text, markdown, table, image, PDF, med
                              listings), the preview pane, Information, Quick Look
 dialogs/                   conflict (F10), confirm, batch rename, Get Info, New Tag,
                              the tag picker (F38, tag_picker/), a zip's password,
-                             Connect to Server (+ the first-run SSH choice)
+                             Connect to Server (+ the first-run SSH choice), the
+                             question of the first start (F42, welcome.rs)
+setup.rs                   what that question changes, trying it out and going back,
+                             and whether this is the first start
 remote/                    servers (SFTP) and phones (MTP) in tabs: guard.rs and
   mod.rs  guard.rs  …        intercept.rs route every file command in a remote tab
                              to a remote operation or a refusal; transfer, paste,
@@ -163,6 +171,8 @@ tags.rs                    Finder tags (F38): the tags in use (Spotlight), the m
                              facts, dot colours; the rules are in nf_core::tags
 search/                    saved searches (F14): the list and its file (saved.rs), their
                              commands and dialogs; the search area's menu entries
+smart_folders.rs           Finder's Smart Folders (F43): the ones in the sidebar, their
+                             commands; nf_search::smart_folders reads and runs them
 disk_usage/                the Disk Usage tab (F28): the session's scans (store.rs),
   mod.rs  view.rs  …         the view, the treemap canvas (map.rs), header, list,
                              item menu, category colours
@@ -180,7 +190,14 @@ drop_stack/                the Drop Stack (spec 43); its rules are in
   mod.rs  store.rs  add.rs   nf_core::drop_stack. The one stack and
   panel.rs  rows.rs          drop_stack.json (store.rs), the panel below the
   drag_out.rs  popover.rs    sidebar's sections, dragging out of it, the rail's
-                             button and popover
+  folded.rs  hover.rs        button and popover; folded to one line, and when
+                             pointing at it opens the panel (hover.rs, tested)
+compare/                   Compare Folders (spec 44); its rules are in
+  mod.rs  reading.rs  …      nf_core::compare. The Comparison of a window, reading
+                             both folders (reading.rs) and those inside
+                             (inside.rs), aligned rows (rows.rs, show.rs),
+                             words and colors, the column between the lists
+                             (middle.rs), strips, totals, scrolling as one
 settings/                  the Settings window or tab: General, Keybinds and
   mod.rs  general.rs  …      Customization pages; devtools.rs (NF_SETTINGS_*)
 cloud/                     cloud drives: badges, sync, the nf-cloud helper (spec 23)
@@ -221,7 +238,7 @@ area's own file plus at most one registration line elsewhere.
 | A list column | `listing/columns.rs`: a `Column` variant, its match arms and width slot, and `LIST_COLUMNS` (or `OPTIONAL_COLUMNS` for one the header's menu turns on). File metadata for a column: `nf_core::media::MediaMeta`, read by `listing/media.rs` (Spotlight, then ImageIO / AVFoundation / PDF via `nf_macos::file_meta`). |
 | A sort key | `nf_core::sort::SortKey` plus its arm in `compare_key`. |
 | A kind of tab location | `pane/location.rs` (`Local`, `Remote`, `SearchResults`, `Recents`, `Trash`, `Settings`, `DiskUsage` and `Duplicates` exist) and its arm in `pane/content.rs`. Remote folders already list through `nf_core::vfs::Vfs`; a list of Mac files from many folders (results, Recents, the Trash) answers `is_results()` and gets its reader in `listing/load.rs`. |
-| An overlay (dialog, palette, menu) | Any `ManagedView` entity: `workspace.show_overlay(entity, Placement::…, window, cx)`; emit `DismissEvent` to close it. Native views drawn over the window check `overlays::overlay_open_in(window, cx)` and hide meanwhile (the media player does). |
+| An overlay (dialog, palette, menu) | Any `ManagedView` entity: `workspace.show_overlay(entity, Placement::…, window, cx)`; emit `DismissEvent` to close it. Native views drawn over the window check `overlays::overlay_open_in(window, cx)` and hide meanwhile (the media player does). A panel that floats over the panes without being an overlay says where it is with `overlays::note_floating`. |
 | A context menu | Listings emit `ListingEvent::ContextMenu { position, item }`, which arrives as `PaneEvent::ContextMenu` in `Workspace::on_pane_event`; `workspace/file_ops_menu.rs` builds the file menus (other areas add entries through `MenuExtras`). Any other menu: build `Vec<ui::MenuEntry>` and call `workspace.show_menu(entries, position, window, cx)`. |
 | A toolbar or button icon | A 16 × 16 stroke SVG in `crates/notfinder/icons/` plus a `ui::glyphs::Glyph` variant; draw it with `ui::glyphs::glyph(Glyph::…, size, color)`. Don't use emoji or font symbols for UI icons. |
 | A text field | `cx.new(\|cx\| ui::TextInput::new(cx).with_text(…))`, render it as a child, subscribe to `TextInputEvent::{Changed, Submit, Cancel}`. Its editing keys live in `keymap/fixed.rs` (context `TextInput`); `workspace/go_to_folder.rs` is a complete example. |
@@ -233,7 +250,11 @@ area's own file plus at most one registration line elsewhere.
 | An extended attribute | `nf_core::xattr` (blocking). For many items ask `names` first: getting an attribute an item hasn't got is several times slower. |
 | Folder totals | `nf_core::dir_size::dir_size(path, DEFAULT_WALK_CAP, &cancel)` (blocking, capped). |
 | Everything below a folder, by size | `nf_core::disk_usage::Scan::start(path)` (its own threads; read `scan.tree()`); in the app, `disk_usage::store::scan_for(path, cx)` shares scans between tabs. |
+| A picture of a copied document for other apps | `ops::picture` makes it with `nf_macos::thumbnail::thumbnail_png` (blocking), `nf_macos::pasteboard::add_picture` puts it next to the file URL. |
+| The contents of files another app put on the pasteboard | `nf_macos::coordinate::with_contents(paths, &stop, work)` (blocking): asks the app to fill them and runs `work` while they are there. Pastes do it through `ops::on_request`. |
 | Files with the same contents below a folder | `nf_core::duplicates::Search::start(path)` (its own threads; read `search.sets()`); in the app, `duplicates::store::search_for(path, cx)` shares searches between tabs. Report deleted paths with `duplicates::store::note_removed`. |
+| Two folders side by side | `nf_core::compare`: `Side::read(dir)` for each folder (blocking; it notices a listing that breaks off, `list_dir` doesn't), then `compare(&left, &right, &Options)` for aligned pairs with a status, `look_inside` for the folders on both sides (blocking, passes each on as it is read) and `lay_out` for the rows with what is inside, `to_copy` for what brings the right one up to date and `counterparts` for where it belongs. In the app, `Workspace::comparison` is what the window compares (spec 44). |
+| Changes anywhere below a folder | `nf_core::watch::TreeWatch::new(root, on_change)`: which folders changed, from FSEvents. `FolderWatch` is for one folder. |
 | Free space, local vs. network, drive roots | `nf_core::space::{space_info, is_volume_root}` (blocking statfs). |
 | Work on the disk or a timer | `cx.background_executor().spawn(…)` plus `cx.spawn(async move \|this, cx\| …)`; never block in `render` or a handler. |
 
@@ -274,7 +295,10 @@ Environment variables (grep the code for `env::var("NF_` to find them):
   never is right, more is a flicker. Keep the real pointer still
   meanwhile, its moves count too. `file-drop:x:y` lets go and really moves
   or copies the files, so use it with throwaway folders only;
-  `NF_SMOKE_FILES` names files that come from another app. `f19` is
+  `NF_SMOKE_FILES` names files that come from another app, and
+  `NF_SMOKE_PROMISES=Hello.eml:Bye.eml` files that another app only
+  promises, as Mail does with a message (names that start with `broken`
+  can't be delivered). `f19` is
   bound to nothing, so it works as a pause (for example to take a
   screenshot between steps); `pause:3000` waits without touching the window,
   to measure the app at rest. With several main windows, `window:2` sends
@@ -283,7 +307,15 @@ Environment variables (grep the code for `env::var("NF_` to find them):
   items of a menu and which of them are greyed. `open:<path>` hands over a
   folder or file as `open` and drops on the Dock icon do, `dock-click` clicks
   that icon, `dock-menu` logs its right-click menu and
-  `dock-menu:New Window` chooses an item of it.
+  `dock-menu:New Window` chooses an item of it. `contrast:on` and
+  `contrast:off` turn "Increase contrast" of macOS on and off for this app
+  only.
+* `NF_FIRST_START=1` asks what the user is used to, as at the very first
+  start (spec 40 F42), also with settings that exist. A run with
+  `NF_SMOKE_KEYS` doesn't ask otherwise, since the question would take the
+  keys.
+* `NF_INCREASE_CONTRAST=1` (or `0`) starts as if "Increase contrast" were on
+  (or off) in macOS, without changing the setting of your Mac.
 * `NF_PASTEBOARD=<name>` copies, cuts and pastes with another pasteboard, so
   tests leave your clipboard alone.
 * `NF_SETTINGS_PAGE=<page>[:<section>]` opens Settings on that page at
@@ -320,6 +352,14 @@ Screenshots of your own window: find it by the app's PID with
 101 with `NF_DEV_ON_TOP`; the app also owns small offscreen helper windows)
 and capture it with `screencapture -l <window id>`. Other NotFinder
 processes may be running; never capture or kill those.
+
+## Starting other programs
+
+Use `nf_process::spawn`, `output` and `status`, not the methods of `Command`
+with the same names. macOS has no way to create a pipe that other programs
+don't inherit right away: one that starts at the same moment on another thread
+keeps the pipe open until it ends, and whoever reads it waits for a stranger.
+So only one program starts at a time, also those without pipes.
 
 ## Shared state
 
@@ -363,6 +403,11 @@ processes may be running; never capture or kill those.
 * GPUI's own source and examples are your API reference:
   `~/.cargo/registry/src/index.crates.io-*/gpui-0.2.2/` (see `examples/` and
   `src/elements/`). Don't guess APIs; read them.
+* GPUI 0.2.2 can freeze the app when a window comes to the front while
+  another app is active ([zed#51035](https://github.com/zed-industries/zed/pull/51035)).
+  `nf_macos::key_window` prevents it for GPUI's window classes; remove it
+  once we use a GPUI with that fix. To see the freeze without it, launch with
+  `NF_DEV_ON_TOP=1 NF_SETTINGS_PAGE=general`.
 * The app is a universal binary (arm64 + x86_64), minimum macOS 12. Bundle id
   `io.github.pendelinp.notfinder`. The GitHub repository is
   `PendelinP/NotFinder`. The updater reads releases from there.

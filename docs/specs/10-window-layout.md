@@ -33,7 +33,8 @@ Where `00-decisions.md` or spec 40 says otherwise, they win.
   work at once without a click.
 - Closing the window with the red traffic light does not quit the app. Clicking
   the Dock icon while no main window is open opens a fresh one, which
-  restores the last saved tab and split layout (see spec 11, session restore).
+  restores the last saved tab and split layout (see spec 11, session restore);
+  after Close All, all windows come back.
 - ⌘Q quits.
 
 ### Details & edge cases
@@ -67,14 +68,22 @@ Where `00-decisions.md` or spec 40 says otherwise, they win.
   display it starts over at the left or top; next to a window that fills the
   display it is smaller instead.
 - Without an open main window, New Window does what a click on the Dock icon
-  does: the last window comes back.
+  does: the last window comes back, or all that Close All closed.
 - **Open in New Window** opens a folder in a window of its own, with the same
   size and place as New Window: **File › Open in New Window** (⇧⌘↩, rebindable)
   the focused folder, the context menus the folder clicked on (spec 21). It
   works with folders on servers too.
 - **File › Close Window** (⇧⌘W, rebindable) closes the window with all its
-  tabs, as the red button does. ⌘W still closes tabs only, never the last one.
-  Both close the Settings window.
+  tabs, as the red button does. ⌘W closes the active tab, and with the last one
+  the window (spec 11), as in Finder. Both close the Settings window.
+- **File › Close All** (⌥⇧⌘W, rebindable) closes every window: the main windows,
+  minimized ones and those in other Spaces too, the Settings window and Quick
+  Look. NotFinder keeps running and remembers **all** main windows with their
+  tabs, splits, sizes and places. They come back together with a click on the
+  Dock icon, with New Window or at the next launch. Finder's ways in work as
+  well: ⌥⌘W in a window with a single tab (spec 11) or in the Settings window,
+  and a click on the red button with ⌥ held.
+- Windows that are closed one by one are forgotten, except the last one.
 - There is no limit. Every window has its own tabs, panes, sidebar, inspector,
   terminal bar, palette and dialogs. The Window menu lists them all (macOS adds
   the list).
@@ -88,8 +97,21 @@ Where `00-decisions.md` or spec 40 says otherwise, they win.
 
 ### Details & edge cases
 - Files can be dragged from one window to another. Tabs can't.
-- A running copy or move goes on when its window is closed; its result shows in
-  the front window and can be undone there.
+- A running copy or move goes on when its window is closed, also after Close
+  All; its result shows in the front window and can be undone there. Without a
+  window an error waits for the next one. Questions about existing files don't
+  come up in between: they are asked before a copy starts.
+- Close All doesn't ask. Like the red button, it cancels an open dialog in any
+  window.
+- Close All writes the session with all windows before it closes the first one,
+  and nothing shorter until a window is open again. So no window is lost when
+  the app is ended in between.
+- Close All is grey while no window is open.
+- A folder that macOS asks NotFinder to open after Close All (spec 11, "Opening
+  folders from outside") brings all windows back and opens in a new tab of the
+  front one. A window for the folder alone would make NotFinder forget the
+  others.
+- The Settings window isn't remembered and doesn't come back.
 - Restored windows all open in the current Space. macOS puts windows back into
   their Spaces only through its own window restoration, which GPUI doesn't
   offer.
@@ -175,6 +197,7 @@ Buttons, left to right (each 24 × 22 px, rounded, dim icon, hover background,
 | Search | Opens the command palette | Search (⌘P) |
 | Icons / List / Columns / Gallery | Switches this pane's active tab to that view | Icon view, List view, Column view, Gallery view |
 | Sort | Opens the Sort By menu at the pointer (spec 12) | Sort By |
+| Compare Folders | Only in a split: compares the folders of the two panes, or ends that (spec 44) | Compare Folders |
 
 - The button for the current view mode has the surface background and primary
   text colour; the others are dim. In a folder with its own view (spec 40 F41)
@@ -196,6 +219,8 @@ Buttons, left to right (each 24 × 22 px, rounded, dim icon, hover background,
     a folder with its own view.
   - Pane narrower than **470 px**: additionally the New Folder and Search
     buttons are hidden.
+  - Pane of a split narrower than **260 px**: additionally Share and Move to
+    Trash are hidden, so that Compare Folders stays in reach.
   - Before the pane has been measured (first frame) the full toolbar is shown.
 - **Remote (SFTP) tabs:** New Folder, Share and Move to Trash are hidden (the
   remote spec covers remote-specific actions).
@@ -244,17 +269,23 @@ preview/inspector spec; this feature covers placement and sizing.
 - Shown only when **all** of these hold:
   - the Preview feature is enabled (off by default); the Information feature
     only adds the details below the preview, and
-  - the active pane's active tab has a focused item, and
+  - the active pane's active tab shows files (not Settings), and
   - the view does not already show the preview itself: in **Gallery** view the
     preview part is suppressed (only Information can show), and in **Column**
     view the inspector is hidden entirely because the preview becomes the last
-    column (spec 12).
+    column (spec 12), and
+  - the folder isn't being compared: a comparison needs the room, so there
+    ⇧⌘P shows the inspector for that comparison only (spec 44), and
+  - an item is focused, or **Keep open without a selection** is on.
+- That setting is on by default: the inspector doesn't come and go with the
+  focused item, so the canvas keeps its width. Without one it shows the folder
+  the tab is in (spec 32 §1).
 - Default width **380 px**. Drag the 6 px grip on its left edge (it overlaps
   the border, cursor shows resize-left-right, tinted accent on hover and while
   dragging) to resize: dragging left widens. Width is clamped to
   **260–1100 px**. Double-clicking the grip resets it to 380 px.
 - ⇧⌘P (rebindable) toggles the Preview feature on and off (spec 12, keyboard),
-  which always shows or hides the whole inspector. In Column view it shows or
+  which shows or hides the whole inspector. In Column view it shows or
   hides the preview column instead (spec 32 §9).
 
 ### Details & edge cases
@@ -281,7 +312,8 @@ Drawn above the main layout, in roughly this stacking order:
   pointer, kept inside the window).
 - Modal dialogs (confirm delete, Get Info, batch rename, shortcut reference,
   Connect to Server, New Group, …) on a dimmed full-window backdrop; clicking
-  the backdrop dismisses most of them.
+  the backdrop dismisses most of them. The question of the first start (spec 40
+  F42) stays, on a lighter backdrop that shows what its answers change.
 - Developer frame-rate meter (when enabled in Settings › Developer): a small
   pill at the top-right, 8 px below the titlebar strip and 12 px from the right
   edge, coloured green (≥ 55 fps), yellow (≥ 30) or red.

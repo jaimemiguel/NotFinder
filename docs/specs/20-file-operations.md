@@ -107,6 +107,15 @@ in the app crate.
   dropped, and only paths that currently exist are kept. Plain text, images or
   other pasteboard content are ignored by file paste (NotFinder does not create
   files from pasteboard text or image data).
+- **A picture of a copied document:** apps that ask the pasteboard for a
+  picture, such as Pixelmator Pro with "New from Clipboard", get one from macOS
+  if the copied file is an image it can read. Documents of image editors
+  (`.pxd`, `.ai`, `.sketch`, …) aren't, so NotFinder adds Quick Look's picture
+  of them (PNG, up to 4096 px) next to the file URL. It follows a moment later,
+  doesn't void a pending cut, and is dropped if something else was copied
+  meanwhile. Only for a single item, and not for other files: an app that takes
+  both would paste a picture of a text document instead of the file. Finder
+  adds the file's icon here, also to images.
 - Files copied in Finder (⌘C) paste into NotFinder; Finder's "Move Item Here"
   (⌥⌘V) works on files copied in NotFinder, because the same pasteboard type
   is used.
@@ -152,6 +161,25 @@ by default).
   (pasting a cut item back into its own folder does nothing).
 - Moving a folder into itself or a descendant is refused (skipped, reported).
 
+**Files that arrive on request** (issue #123)
+- Some apps put empty files on the pasteboard and fill them only once somebody
+  asks for their contents. Remote desktop apps such as Royal TSX do this for
+  files copied in the remote session.
+- So files pasted from another app are read in coordination with it
+  (`NSFileCoordinator`): one request for all pasted items, and for every file
+  in a pasted folder that has no contents, because a request for a folder
+  doesn't reach the files in it. Asking for every file of a large folder would
+  take seconds.
+- The copy, move or upload runs while that access lasts. Afterwards the app may
+  empty its files again.
+- The wait is part of the job: the progress panel shows it, and ✕ ends it. An
+  upload to a server or phone can't be cancelled, so it gives up after five
+  minutes and says that the other app took too long.
+- If the app can't provide an item, the message gives the reason, and the other
+  items are pasted.
+- Files copied or cut in NotFinder itself are not asked for. Neither are
+  online-only files of a cloud drive: macOS fetches them when they are read.
+
 **Shortcuts**: Paste ⌘V, Move pasted files here ⌥⌘V (both rebindable).
 
 ---
@@ -193,6 +221,11 @@ by default).
   undoable as "Copy of N items").
 - Offered only when the other pane shows a local folder (not a server, not a
   Settings tab).
+- While the two folders are compared, each item goes into the subfolder it is
+  compared with, all in one job (spec 44).
+- When both folders have the same name, and while they are compared (spec 44), it
+  is called **Copy to Other Pane**, and the move **Move to Other Pane**: the name
+  wouldn't say which one is meant. While comparing there is no move (spec 44).
 
 ---
 
@@ -206,6 +239,12 @@ duplicate, other-pane copy/move, and undo/redo of those).
   rename with `renamex_np(RENAME_EXCL)` and file copies with `copyfile` in
   exclusive mode. There is no window between "is the name free?" and "take
   it".
+- **Replacing without a Trash.** Replace moves the old item to the Trash first
+  (spec 40 F10). On a drive without one, such as many network drives, it would be
+  gone for good, so nothing is replaced there. Everything else is copied, and one
+  message for all of them says why: "2 items weren't replaced: “Backup” has no
+  Trash, so the versions there would be gone for good. Everything else was
+  copied."
 - **Never show a half-written item under its final name.** A copy is written
   into a hidden, dot-prefixed staging name inside the destination folder (a
   NotFinder marker, the process id, a serial number and the truncated original

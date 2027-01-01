@@ -24,6 +24,8 @@
 //! * `flat.rs` — flat view (spec 40 F22); `results.rs` — search results
 //!   tabs (spec 40 F19) and the search area's navigation hook
 //! * `folder_view.rs` — folders with a view of their own (spec 40 F41)
+//! * `own_folder.rs` — the folder itself, for the inspector
+//! * `compared.rs` — the listing as one side of a comparison (spec 44)
 
 mod column_preview;
 mod column_resize;
@@ -31,6 +33,7 @@ mod column_state;
 mod column_view;
 mod column_widths;
 pub(crate) mod columns;
+mod compared;
 mod drag_drop;
 mod filter;
 mod filter_bar;
@@ -50,6 +53,7 @@ pub(crate) mod media;
 mod mouse;
 mod name_fit;
 mod ops_state;
+mod own_folder;
 mod recents;
 mod rename;
 mod results;
@@ -57,6 +61,7 @@ mod rows;
 mod scrollbar;
 pub mod selection;
 mod sizes;
+mod smart_folder;
 mod states;
 pub mod swipe;
 mod tag_dots;
@@ -78,12 +83,19 @@ use gpui::{
 use nf_core::{Arrangement, Entry, ListError, SortSpec};
 use nf_i18n::tr;
 
+use crate::ops::open::{self, Opened};
 use crate::pane::TabLocation;
-pub use drag_drop::drop_into;
+pub use compared::{CompareRequest, ComparedRows};
+pub use drag_drop::{drop_into, refuse_promised};
+pub use filter::FilterSpec;
+pub use list_view::row_height;
 pub use marquee::autoscroll_step;
-pub use name_fit::fit_name;
+pub use name_fit::{fit_name, path_text, text_width};
 pub use results::refuse_in_results;
+pub use rows::{AlignedRows, Gap};
 use selection::Selection;
+pub use tag_edit::TagEdit;
+pub use toast_room::{row_count as with_toast_rows, rows as rows_and_toast_rows};
 pub use view_mode::ViewMode;
 pub use views::fit_text;
 
@@ -118,12 +130,18 @@ pub enum ListingEvent {
     },
     /// Contents or selection changed (status bar, inspector).
     Changed,
+    /// The folder is being compared, and this concerns both sides.
+    Compare(CompareRequest),
 }
 
 pub struct Listing {
     location: TabLocation,
     /// Raw entries as read.
     entries: Arc<Vec<Entry>>,
+    /// The folder on this Mac they are in, read with them.
+    folder: Option<Entry>,
+    /// Reads `folder` alone, without its contents.
+    folder_read: Option<gpui::Task<()>>,
     /// Display order: indices into `entries`.
     order: Arc<Vec<u32>>,
     arranged_with: Arrangement,
@@ -162,6 +180,10 @@ pub struct Listing {
     folder_view: folder_view::FolderViewState,
     /// How much the Trash holds (spec 40 F33).
     trash: trash::TrashState,
+    smart_folder_places: smart_folder::Places,
+    sort_before_smart: smart_folder::SortBefore,
+    /// The folder is one side of a comparison (spec 44).
+    compared: Option<compared::Compared>,
 }
 
 impl EventEmitter<ListingEvent> for Listing {}
@@ -197,6 +219,8 @@ impl Listing {
         let mut listing = Listing {
             location: location.clone(),
             entries: Arc::default(),
+            folder: None,
+            folder_read: None,
             order: Arc::default(),
             arranged_with: Arrangement::default(),
             state: LoadState::Loading {
@@ -224,6 +248,9 @@ impl Listing {
             index_wait: Default::default(),
             folder_view: Default::default(),
             trash: Default::default(),
+            smart_folder_places: Default::default(),
+            sort_before_smart: Default::default(),
+            compared: None,
         };
         listing.sync_icon_size(cx);
         listing.start_folder_view(cx);
@@ -231,14 +258,19 @@ impl Listing {
         listing
     }
 
-    /// Whether an item here has a gray tag, which may be another colour's
-    /// in iCloud Drive (spec 40 F38).
+    /// Whether an item here or the folder itself has a gray tag, which may
+    /// be another colour's in iCloud Drive (spec 40 F38).
     fn shows_gray_tag(&self) -> bool {
-        let deeper = self.views.columns.list.iter().flat_map(|c| c.entries());
-        self.entries
-            .iter()
-            .chain(deeper)
+        self.entries_in_every_column()
+            .chain(&self.folder)
             .any(|e| e.tags.iter().any(|t| t.color == nf_core::tags::GRAY))
+    }
+
+    /// The listing's entries and, in Column view, those of the columns after
+    /// the first.
+    fn entries_in_every_column(&self) -> impl Iterator<Item = &Entry> {
+        let deeper = self.views.columns.list.iter().flat_map(|c| c.entries());
+        self.entries.iter().chain(deeper)
     }
 
     pub fn location(&self) -> &TabLocation {
@@ -259,6 +291,12 @@ impl Listing {
 
     /// The user chose a view mode.
     pub fn set_view_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
+        if self.is_compared() {
+            if mode != ViewMode::List {
+                self.ask_comparison(CompareRequest::EndWith(mode), cx);
+            }
+            return;
+        }
         self.change_view(|this, cx| this.apply_view_mode(mode, cx), cx);
     }
 
@@ -346,6 +384,9 @@ impl Listing {
 
     /// The user chose a sort.
     pub fn set_sort(&mut self, sort: SortSpec, cx: &mut Context<Self>) {
+        if self.ask_comparison(CompareRequest::Sort(sort), cx) {
+            return;
+        }
         self.change_view(|this, cx| this.apply_sort(sort, cx), cx);
     }
 
@@ -358,6 +399,9 @@ impl Listing {
 
     /// Rows before the first item: the ".." row when it is shown.
     fn row_offset(&self, cx: &App) -> usize {
+        if let Some(rows) = self.aligned_rows() {
+            return usize::from(rows.parent);
+        }
         let show = crate::prefs::prefs(cx).explorer.show_parent_row
             && self.view_mode == ViewMode::List
             && self.location.parent().is_some()
@@ -403,20 +447,35 @@ impl Listing {
             }
             return;
         }
+        if let Some(location) = opens_as_smart_folder(&self.location, &entry) {
+            cx.emit(ListingEvent::Navigate {
+                location,
+                reveal: None,
+            });
+            return;
+        }
         match &self.location {
             location if opens_as_archive(location, &entry) => {
                 cx.emit(ListingEvent::OpenArchive(entry.path.clone()));
             }
             location if location.has_mac_items() => {
-                let path = entry.path.clone();
-                let open = cx
-                    .background_executor()
-                    .spawn(async move { nf_macos::open_path(&path) });
-                cx.spawn(async move |_, cx| {
-                    if let Err(e) = open.await {
-                        cx.update(|cx| crate::notices::show_error(cx, e.to_string()))
-                            .ok();
-                    }
+                let (from, open) = (location.clone(), open::open(entry.path.clone(), cx));
+                cx.spawn(async move |this, cx| match open.await {
+                    Ok(Opened::Alias(folder)) => this
+                        .update(cx, |this, cx| {
+                            // Resolving may take a while on a slow drive.
+                            if this.location == from {
+                                cx.emit(ListingEvent::Navigate {
+                                    location: TabLocation::Local(folder),
+                                    reveal: None,
+                                });
+                            }
+                        })
+                        .ok(),
+                    Ok(Opened::InApp) => None,
+                    Err(e) => cx
+                        .update(|cx| crate::notices::show_error(cx, e.to_string()))
+                        .ok(),
                 })
                 .detach();
             }
@@ -466,6 +525,15 @@ fn opens_as_archive(location: &TabLocation, entry: &Entry) -> bool {
         && nf_core::ops::archive::archive_kind(&entry.name).is_some()
 }
 
+/// Opening `entry` at `location` shows what the Smart Folder finds: a
+/// `.savedSearch` file on this Mac (spec 40 F43).
+fn opens_as_smart_folder(location: &TabLocation, entry: &Entry) -> Option<TabLocation> {
+    if entry.is_dir || !location.has_mac_items() {
+        return None;
+    }
+    crate::smart_folders::location(&entry.path)
+}
+
 impl Render for Listing {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.prepare_rename(window, cx);
@@ -496,6 +564,22 @@ impl Render for Listing {
 mod tests {
     use super::*;
     use crate::pane::location::SearchQuery;
+
+    #[test]
+    fn a_smart_folder_opens_wherever_it_is_stored() {
+        let here = TabLocation::local("/Work");
+        let mut entry = Entry::synthetic("Unpaid.savedSearch", false);
+        entry.path = "/Work/Unpaid.savedSearch".into();
+        let smart = TabLocation::SmartFolder(entry.path.clone());
+        for location in [&here, &TabLocation::Recents, &smart] {
+            assert_eq!(opens_as_smart_folder(location, &entry), Some(smart.clone()));
+        }
+        // On a phone or server it is just a file.
+        assert_eq!(opens_as_smart_folder(&TabLocation::Settings, &entry), None);
+        let mut folder = Entry::synthetic("Unpaid.savedSearch", true);
+        folder.path = entry.path;
+        assert_eq!(opens_as_smart_folder(&here, &folder), None);
+    }
 
     #[test]
     fn local_archive_files_open_as_archives() {

@@ -71,7 +71,7 @@ type (`keymap/typed.rs`):
 
 Canonical order = table order (used for runtime precedence, section 6). The
 Keybinds page groups rows under the category headings in this order.
-"Hint" = an additional fixed key shown in small dim text under the label.
+"Hint" = an additional fixed key shown in small muted text under the label.
 
 ### Palette & search
 
@@ -90,9 +90,11 @@ Keybinds page groups rows under the category headings in this order.
 |---|---|---|---|
 | `window.new` | New window | ⌘N | Another main window on the same folder (10) |
 | `window.close` | Close window | ⇧⌘W | With all its tabs, as the red button (10) |
+| `window.close_all` | Close all windows | ⌥⇧⌘W | They come back together (10) |
 | `window.open_folder` | Open folder in new window | ⇧⌘↩ | Focused item, if it is a folder |
 | `tab.new` | New tab | ⌘T | New tab in the active pane, same folder |
-| `tab.close` | Close tab | ⌘W | Closing a pane's last tab removes the pane; the very last tab is never closed |
+| `tab.close` | Close tab | ⌘W | Closing a pane's last tab removes the pane; the very last tab closes the window |
+| `tab.close_others` | Close other tabs | ⌥⌘W | Those of the active pane (11). Hint: "With a single tab: closes all windows": in a window with a single tab and in the Settings window its key runs `window.close_all`, as in Finder |
 | `tab.next` | Next tab | ⌃⇥ | Cycles within the active pane, wraps |
 | `tab.prev` | Previous tab | ⌃⇧⇥ | Cycles backwards, wraps |
 | `pane.switch` | Switch split pane | ⌥⇥ | Activates the other pane when split |
@@ -102,7 +104,7 @@ Keybinds page groups rows under the category headings in this order.
 
 | Suggested id | Label | macOS default | Notes |
 |---|---|---|---|
-| `nav.open` | Open | ⌘↓ | Folder: enter; file: open with default app |
+| `nav.open` | Open | ⌘O | Folder: enter; file: open with default app. Extra key ⌘↓ (section 4), as in Finder |
 | `nav.parent` | Enclosing folder | ⌘↑ | Hint: "Also ⌫". Goes to the parent and selects the folder you came from |
 | `nav.back` | Back | ⌘[ | Pane history |
 | `nav.forward` | Forward | ⌘] | |
@@ -166,6 +168,13 @@ Keybinds page groups rows under the category headings in this order.
 | `view.hidden` | Show / hide hidden files | ⇧⌘. | Toggles the preference, re-lists all panes, shows a transient notice "Showing hidden files" / "Hiding hidden files" |
 | `view.sidebar` | Hide / show sidebar | ⌃⌘S | As in Finder; same as View › Hide/Show Sidebar |
 | `view.folder_view` | Remember / forget this folder's view | — | Spec 40 F41 |
+| `compare.folders` | Compare folders | — | Compares the folders of a split, or ends that (spec 44) |
+| `compare.swap` | Compare folders: swap sides | — | The copy becomes the master |
+| `compare.only_differences` | Compare folders: only differences | — | Hides what is the same |
+| `compare.subfolders` | Compare folders: subfolders | — | Lists the items in the folders on both sides |
+| `compare.contents` | Compare folders: by contents | — | Reads the files instead of going by date and size |
+| `compare.select` | Compare folders: select to copy | — | What the copy lacks, in the master's list |
+| `compare.copy` | Compare folders: copy what is selected | — | From the master to the copy, each item into its folder |
 
 ### Preview
 
@@ -208,7 +217,7 @@ Every action not listed keeps its macOS default. ⌘ stands in for Ctrl.
 
 | Action | Windows Explorer preset |
 |---|---|
-| Open | ↩ (Return opens the focused item instead of renaming) |
+| Open | ↩ (Return opens the focused item instead of renaming), ⌘↓, extra key ⌘O (section 4) |
 | Rename | F2 |
 | Move to Trash | ⌦ (forward delete / fn⌫) |
 | Delete immediately… | ⇧⌦ |
@@ -268,6 +277,12 @@ keeps Space for the preview:
   key that gave way is not shown for its old action. Only the chip keeps
   showing the binding, marked as a conflict (section 7).
 
+**⌘O and ⌘↓.** Both open the focused item, as in Finder, whose menu shows ⌘O
+too ([#148](https://github.com/PendelinP/NotFinder/issues/148)). ⌘↓ is the
+extra key in the macOS preset, ⌘O in the Windows Explorer preset. The defaults
+of Open give way like the preview's, so whoever had put something else on ⌘O
+keeps it.
+
 In the macOS preset:
 
 | Changed | Space | ⇧Space | Conflict |
@@ -307,9 +322,9 @@ swallow everything else (modal), so shortcuts never fire underneath them.
 ### Behaviour
 
 * Each row on the Keybinds page and in the settings search (34 §3): label (primary) with the optional hint
-  (small, dim) and, when conflicting, a red note; on the right a **chip**
-  (min 150 px, small text, surface background) showing the binding, or a dim
-  **Unbound**.
+  (small, muted) and, when conflicting, a red note; on the right a **chip**
+  (min 150 px, small text, surface background) showing the binding, or a
+  muted **Unbound**.
 * Clicking a chip starts recording for that action: the chip gets an accent
   border and reads "Press keys… (⌫ clear, esc cancel)"; keyboard focus moves
   to the Settings view. Only one action records at a time (clicking another
@@ -396,7 +411,7 @@ swallow everything else (modal), so shortcuts never fire underneath them.
 * Opened by **F1** (rebindable "Keyboard shortcuts") or by clicking
   "F1 · Shortcuts" at the left of the status bar.
 * Modal card 520 × 560 px over a black ~40 % backdrop; title "Keyboard
-  Shortcuts", a dim note on the right ("Rebind in Settings · F1 / Esc to
+  Shortcuts", a muted note on the right ("Rebind in Settings · F1 / Esc to
   close").
 * A filter field below the title: typing filters (case-insensitive) by action
   label or key text; placeholder "Type to filter…"; ⌫ deletes; IME
@@ -433,7 +448,9 @@ shortcuts and act on the focused main window's active pane.
 | | New Folder | `file.new_folder` | ⇧⌘N |
 | | — separator — | | |
 | | Close Tab | `tab.close` | ⌘W |
+| | with ⌥: Close Other Tabs | `tab.close_others` | ⌥⌘W |
 | | Close Window | `window.close` | ⇧⌘W |
+| | with ⌥: Close All | `window.close_all` | ⌥⇧⌘W |
 | | Move to Trash | `file.trash` | ⌘⌫ |
 | | Empty Trash… | `file.empty_trash` | ⇧⌘⌫ |
 | **Edit** | Add to Drop Stack | `stack.add` | ⌘S |
@@ -447,6 +464,8 @@ shortcuts and act on the focused main window's active pane.
 | | as Columns | `view.columns` | ⌘3 |
 | | as Gallery | `view.gallery` | ⌘4 |
 | | Remember/Forget This Folder's View | `view.folder_view` | — |
+| | — separator — | | |
+| | Compare Folders | `compare.folders` | — |
 | | — separator — | | |
 | | Zoom In | `preview.zoom_in` | ⌘= |
 | | Zoom Out | `preview.zoom_out` | ⌘- |
@@ -470,7 +489,13 @@ shortcuts and act on the focused main window's active pane.
   when the user rebinds or switches preset; nothing shown when unbound); the
   key press itself is still dispatched by the keymap (section 6), so a menu
   key equivalent must not also fire the action a second time.
-* Clicking the Dock icon when no window is open reopens the main window.
+* **Items with ⌥**: while ⌥ is held in the open menu, Close Other Tabs takes the
+  place of Close Tab, and Close All that of Close Window, as in Finder. AppKit
+  does this for an item whose shortcut is that of the item above plus ⌥, or if
+  neither has one. When the user changes one of the shortcuts so that they no
+  longer match, the item is always shown below the other.
+* Clicking the Dock icon when no window is open reopens the main window, or all
+  windows after Close All (10).
 * The Dock icon's right-click menu has **New Window** (`window.new`). It works
   from any Space and app, and brings NotFinder to the front once the window
   is open.

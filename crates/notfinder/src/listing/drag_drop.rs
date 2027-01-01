@@ -62,8 +62,9 @@ pub enum DropRow {
 
 #[derive(Default)]
 pub struct DragState {
-    /// Where the left button went down on an item's name.
-    press: Option<(ItemRef, Point<Pixels>)>,
+    /// The item whose name the left button went down on, and where. Not its
+    /// row: the list can change until the drag begins.
+    press: Option<(PathBuf, Point<Pixels>)>,
     /// A file drag hovers the pane body.
     over_body: bool,
     over_row: Option<DropRow>,
@@ -73,8 +74,17 @@ pub struct DragState {
 }
 
 /// Files were dropped on the folder `dest` of this Mac: move or copy them
-/// there, as the keys held now say.
+/// there, as the keys held now say. Files that another app only promises are
+/// written there by it.
 pub fn drop_into(paths: &ExternalPaths, dest: PathBuf, window: &mut Window, cx: &mut App) {
+    if nf_macos::promises::dragged() {
+        let promised = nf_macos::promises::take_dropped();
+        let ws = window.root::<crate::workspace::Workspace>().flatten();
+        if let (Some(promised), Some(ws)) = (promised, ws) {
+            ws.update(cx, |ws, cx| ws.receive_dropped(promised, dest, window, cx));
+        }
+        return;
+    }
     let held = nf_macos::drag::held_modifiers();
     window.dispatch_action(
         Box::new(DropFiles {
@@ -85,6 +95,17 @@ pub fn drop_into(paths: &ExternalPaths, dest: PathBuf, window: &mut Window, cx: 
         }),
         cx,
     );
+}
+
+/// Files that another app only promises can't go to a server, the Trash or
+/// the Drop Stack: there is no file yet. Says so and returns true if the drop
+/// that is being handled brings such files.
+pub fn refuse_promised(cx: &mut App) -> bool {
+    let promised = nf_macos::promises::dragged();
+    if promised {
+        crate::notices::show(cx, tr("This can only be dropped into a folder on this Mac"));
+    }
+    promised
 }
 
 impl Listing {
@@ -213,6 +234,9 @@ impl Listing {
             return;
         }
         if self.is_trash() {
+            if refuse_promised(cx) {
+                return;
+            }
             let paths = paths.paths().to_vec();
             window.dispatch_action(Box::new(TrashFiles { paths }), cx);
             return;
@@ -237,7 +261,7 @@ impl Listing {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((item, start)) = self.file_ops.drag.press else {
+        let Some((_, start)) = self.file_ops.drag.press else {
             return;
         };
         if event.pressed_button != Some(MouseButton::Left) {
@@ -248,8 +272,10 @@ impl Listing {
         if f32::from(delta.x).abs() < DRAG_THRESHOLD && f32::from(delta.y).abs() < DRAG_THRESHOLD {
             return;
         }
-        self.file_ops.drag.press = None;
-        self.start_file_drag(item, window, cx);
+        let pressed = self.file_ops.drag.press.take();
+        if let Some(item) = pressed.and_then(|(path, _)| self.find_item(&path)) {
+            self.start_file_drag(item, window, cx);
+        }
     }
 
     /// The paths a drag of `item` carries: its column's selection when the
@@ -333,7 +359,9 @@ impl Listing {
         let cell = cell.on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, event: &gpui::MouseDownEvent, _, _| {
-                this.file_ops.drag.press = Some((item, event.position));
+                let pressed = this.column_entry(item.col, item.ix);
+                let path = pressed.map(|entry| entry.path.clone());
+                this.file_ops.drag.press = path.map(|path| (path, event.position));
             }),
         );
         let is_folder = self

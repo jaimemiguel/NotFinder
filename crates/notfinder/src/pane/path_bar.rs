@@ -4,19 +4,23 @@
 //! menu.
 
 use gpui::{
-    div, prelude::*, px, Context, Div, IntoElement, MouseButton, MouseDownEvent, ParentElement,
-    SharedString, Stateful, Styled, Window,
+    div, prelude::*, px, Action, Context, Div, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, Pixels, SharedString, Stateful, Styled, Window,
 };
 use nf_i18n::{tf, tr};
 
 use super::location::TabLocation;
 use super::tab::{Tab, TabEvent};
 use crate::actions::search::{EditSearch, SaveSearch};
+use crate::actions::smart_folders::EditSmartFolder;
 use crate::dialogs::common;
 use crate::search::saved;
 use crate::theme::ActiveTheme;
 use crate::ui::glyphs::Glyph;
 use crate::ui::{icon_button, tooltip};
+
+/// Height of the path bar with the line below it.
+pub(super) const HEIGHT: Pixels = px(31.);
 
 pub(super) fn render(tab: &Tab, window: &mut Window, cx: &mut Context<Tab>) -> impl IntoElement {
     let theme = cx.theme().clone();
@@ -62,6 +66,7 @@ pub(super) fn render(tab: &Tab, window: &mut Window, cx: &mut Context<Tab>) -> i
     div()
         .id("path-bar")
         .flex_none()
+        .h(HEIGHT)
         .flex()
         .flex_row()
         .items_center()
@@ -92,16 +97,14 @@ pub(super) fn render(tab: &Tab, window: &mut Window, cx: &mut Context<Tab>) -> i
 }
 
 /// "Edit…" in a results tab, and "Save Search…" until its search is saved
-/// (spec 40 F14), unless the pane is narrow: the empty-area menu has them,
-/// too. A Find Files tab has its form to edit the search.
+/// (spec 40 F14), or "Edit in Finder…" for a Smart Folder (F43), unless the
+/// pane is narrow: the empty-area menu has them, too. A Find Files tab has
+/// its form to edit the search.
 fn search_buttons(tab: &Tab, cx: &Context<Tab>) -> Vec<Stateful<Div>> {
-    let TabLocation::SearchResults(query) = tab.location() else {
-        return Vec::new();
-    };
     let width = tab
         .listing()
         .map_or(0., |l| f32::from(l.read(cx).measured_width()));
-    let layout = super::toolbar::layout_for(width);
+    let layout = super::toolbar::layout_for(width, false);
     if layout.hide_extras {
         return Vec::new();
     }
@@ -111,6 +114,21 @@ fn search_buttons(tab: &Tab, cx: &Context<Tab>) -> Vec<Stateful<Div>> {
             .px(px(9.))
             .text_size(px(12.))
             .tooltip(tooltip(hint))
+    };
+    let query = match tab.location() {
+        TabLocation::SearchResults(query) => query,
+        // Without results the error has the buttons that help.
+        TabLocation::SmartFolder(path) if !tab.has_failed(cx) => {
+            let action = EditSmartFolder { path: path.clone() };
+            let hint = tr("Change in Finder what this Smart Folder searches for");
+            let label = match layout.fold_views {
+                true => tr("Edit…"),
+                false => tr("Edit in Finder…"),
+            };
+            return vec![button("edit-smart-folder", label, hint)
+                .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))];
+        }
+        _ => return Vec::new(),
     };
     let edit = query.find.is_none().then(|| {
         let hint = tr("Change what this search looks for, and where");
@@ -151,7 +169,7 @@ fn breadcrumb(tab: &Tab, window: &mut Window, cx: &mut Context<Tab>) -> impl Int
     let boot = crate::sidebar::boot_volume_name(cx);
     let current = current_index(tab.location());
     let segments = segments(&tab.deepest, &boot);
-    let named = named_search(tab.location(), cx);
+    let named = named_search(tab.location(), cx).or_else(|| smart_folder(tab, &boot, cx));
     let (segments, detail) = match named {
         Some((name, detail)) => (vec![(name, tab.location().clone())], Some(detail)),
         None => (segments, None),
@@ -213,6 +231,7 @@ fn breadcrumb(tab: &Tab, window: &mut Window, cx: &mut Context<Tab>) -> impl Int
             .flatten()
         })
         .collect::<Vec<_>>();
+    tab.follow_crumb_width();
     tab.apply_crumb_reveal();
     if tab.crumb_reveal_frames.get() > 0 {
         window.request_animation_frame();
@@ -234,7 +253,7 @@ fn breadcrumb(tab: &Tab, window: &mut Window, cx: &mut Context<Tab>) -> impl Int
                 div()
                     .flex_none()
                     .whitespace_nowrap()
-                    .text_color(theme.text_dim)
+                    .text_color(theme.text_muted)
                     .child(detail),
             )
         })
@@ -261,6 +280,19 @@ fn named_search(location: &TabLocation, cx: &gpui::App) -> Option<(SharedString,
         _ => search.summary(),
     };
     Some((search.name?.into(), format!("· {detail}").into()))
+}
+
+/// The name of a Smart Folder, and where it looks behind it (spec 40 F43).
+fn smart_folder(
+    tab: &Tab,
+    boot_name: &str,
+    cx: &gpui::App,
+) -> Option<(SharedString, SharedString)> {
+    let listing = tab.listing()?.read(cx);
+    let name = nf_search::smart_folders::name(listing.smart_folder()?);
+    let places = listing.smart_folder_places();
+    let detail = crate::smart_folders::describe(places.as_deref(), boot_name);
+    Some((name.into(), format!("· {detail}").into()))
 }
 
 /// Index of the current folder's segment: the number of its ancestors.
@@ -315,6 +347,15 @@ impl Tab {
     /// (during the next frames: a new path is laid out first).
     pub(super) fn reveal_current_crumb(&self) {
         self.crumb_reveal_frames.set(2);
+    }
+
+    /// Keep the current folder in view when the pane gets narrower or wider,
+    /// for example while two folders are compared.
+    fn follow_crumb_width(&self) {
+        let width = self.breadcrumb_scroll.bounds().size.width;
+        if self.crumb_width.replace(width) != width {
+            self.reveal_current_crumb();
+        }
     }
 
     fn apply_crumb_reveal(&self) {

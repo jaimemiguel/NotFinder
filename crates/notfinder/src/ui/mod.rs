@@ -67,17 +67,82 @@ pub fn tooltip(
     text: impl Into<SharedString>,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     let text = text.into();
-    move |_, cx| cx.new(|_| Tooltip { text: text.clone() }).into()
+    move |_, cx| {
+        let text = text.clone();
+        cx.new(|_| Tooltip { text, width: None }).into()
+    }
+}
+
+/// A tooltip of several paragraphs, wrapped to a readable width if one of
+/// them is long.
+pub fn wrapped_tooltip(
+    paragraphs: Vec<String>,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let paragraphs: Vec<SharedString> = paragraphs.into_iter().map(Into::into).collect();
+    move |_, cx| {
+        let paragraphs = paragraphs.clone();
+        cx.new(|_| WrappedTooltip { paragraphs }).into()
+    }
+}
+
+/// Wider paths are wrapped in their tooltip. It has to fit into the smallest
+/// window (640 px).
+const PATH_TOOLTIP_WIDTH: f32 = 480.0;
+const TOOLTIP_TEXT_SIZE: f32 = 12.0;
+
+/// A tooltip with a whole path: on one line, or on several if it is very
+/// long.
+pub fn path_tooltip(
+    path: impl Into<SharedString>,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let path = path.into();
+    move |window, cx| {
+        let long =
+            crate::listing::text_width(&path, TOOLTIP_TEXT_SIZE, window) > PATH_TOOLTIP_WIDTH;
+        let (text, width) = (path.clone(), long.then_some(PATH_TOOLTIP_WIDTH));
+        cx.new(|_| Tooltip { text, width }).into()
+    }
+}
+
+struct WrappedTooltip {
+    paragraphs: Vec<SharedString>,
+}
+
+impl Render for WrappedTooltip {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        // Not `max_w`: the lines would be measured before they are wrapped
+        // and drawn over each other.
+        let long = self.paragraphs.iter().any(|p| p.chars().count() > 48);
+        div()
+            .when(long, |d| d.w(px(320.)))
+            .px(px(10.))
+            .py(px(7.))
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .rounded(px(5.))
+            .bg(theme.surface)
+            .border_1()
+            .border_color(theme.border_strong)
+            .shadow_md()
+            .text_size(px(TOOLTIP_TEXT_SIZE))
+            .text_color(theme.text)
+            .children(self.paragraphs.iter().map(|text| div().child(text.clone())))
+    }
 }
 
 struct Tooltip {
     text: SharedString,
+    /// The width to wrap the text to; one line without.
+    width: Option<f32>,
 }
 
 impl Render for Tooltip {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         div()
+            .when_some(self.width, |d, width| d.w(px(width)))
             .px(px(8.))
             .py(px(4.))
             .rounded(px(5.))
@@ -85,7 +150,7 @@ impl Render for Tooltip {
             .border_1()
             .border_color(theme.border_strong)
             .shadow_md()
-            .text_size(px(12.))
+            .text_size(px(TOOLTIP_TEXT_SIZE))
             .text_color(theme.text)
             .child(self.text.clone())
     }

@@ -30,7 +30,9 @@ pub(super) fn register(element: Stateful<Div>, cx: &mut Context<Workspace>) -> S
     let element = crate::listing::view_actions::register(element, cx);
     let element = super::file_ops::register(element, cx);
     let element = super::drop_stack::register(element, cx);
+    let element = super::compare::register(element, cx);
     let element = crate::search::register(element, cx);
+    let element = crate::smart_folders::register(element, cx);
     let element = crate::scripts::register(element, cx);
     let element = crate::image_tools::register(element, cx);
     register_window(element, cx)
@@ -110,7 +112,7 @@ fn register_tabs(element: Stateful<Div>, cx: &mut Context<Workspace>) -> Statefu
         }))
         .on_action(cx.listener(|ws, _: &tabs::CloseTab, window, cx| {
             // A split pane's last tab closes the pane; the last tab of the
-            // only pane is never closed (spec 11).
+            // only pane closes the window (spec 11).
             let index = ws.active_pane().read(cx).active_index();
             ws.close_tab_at(ws.active_pane, index, window, cx);
         }))
@@ -141,6 +143,8 @@ fn register_tabs(element: Stateful<Div>, cx: &mut Context<Workspace>) -> Statefu
             }),
         )
         .on_action(cx.listener(|ws, _: &tabs::CloseWindow, window, cx| ws.close_window(window, cx)))
+        // Later: it closes this window, too.
+        .on_action(|_: &tabs::CloseAll, _, cx| cx.defer(super::session_store::close_all))
         .on_action(cx.listener(|ws, action: &tabs::OpenInNewTab, window, cx| {
             let location = TabLocation::Local(action.path.clone());
             ws.open_in_new_tab(location, action.reveal.clone(), window, cx);

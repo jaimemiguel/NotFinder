@@ -44,7 +44,7 @@ the referenced specs; this file defines *which* entries appear, *when*, in what
   the window; it opens to the left instead when there isn't room on the right.
   Opening or closing a flyout must never move the root panel (otherwise the
   pointer can lose its row near the window bottom and the menu oscillates).
-- **Row kinds**: normal entries; entries with a right-aligned dim hint (only
+- **Row kinds**: normal entries; entries with a right-aligned fainter hint (spec 33 §4; only
   for *fixed* keys such as ↩ for Rename, the Quick Look key, ⌫ for Trash, never
   for rebindable shortcuts); entries with a leading colour dot (tags); entries
   with a leading ✓ (already a member of a group); destructive entries drawn
@@ -74,6 +74,8 @@ Groups are separated by separators. Items in the Trash have a shorter menu
   "No applications" when none (spec 22).
 - **Quick Look** / **Quick Look N Items** — the system Quick Look panel for the
   targets; hint shows the fixed Quick Look key (spec 22).
+
+**Compare 2 Folders** — a group of its own, exactly two folders (spec 44).
 
 **Group 2 – cloud, type-specific, scripts**
 - Cloud entries (single target inside a cloud store, and only when the cloud
@@ -111,7 +113,9 @@ Groups are separated by separators. Items in the Trash have a shorter menu
 - **Get Info** (single; spec 29) — or, when n > 1, **Rename N Items…** (batch
   rename, spec 20).
 - In split view, when the other pane shows a local folder:
-  **Copy to “<folder name>”** and **Move to “<folder name>”** (spec 20).
+  **Copy to “<folder name>”** and **Move to “<folder name>”** (spec 20), or
+  **Copy to Other Pane** and **Move to Other Pane** when both folders have the
+  same name and while they are compared (spec 44; then without the move).
 - Single target only:
   - **Reveal in Finder** (spec 22).
   - **Add to Bookmarks** / **Remove Bookmark** depending on whether the item is
@@ -217,6 +221,9 @@ single disabled "No actions" row is shown.
   a folder), separator, **Remove from Drop Stack**.
 - **Saved search row** (spec 40 F14): **Open in New Tab**, separator,
   **Edit Saved Search…**, **Rename Saved Search…**, **Remove Saved Search**.
+- **Smart Folder row** (spec 40 F43): **Open in New Tab**, separator,
+  **Edit in Finder…**, **Reveal in Finder**. The empty-area menu of its tab has
+  **Edit in Finder…**, too.
 - Recent Folders and Cloud rows have no menu of their own.
 
 ---
@@ -230,8 +237,9 @@ Right-click on a tab chip:
   tabs too (same server and folder)
 - separator
 - **Close Tab** — closing a pane's last tab removes that pane (the split
-  collapses); the last tab of the only pane can't be closed
-- **Close Other Tabs** (only when the pane has more than one tab)
+  collapses); the last tab of the only pane closes the window (spec 11)
+- **Close Other Tabs** (only when the pane has more than one tab) — keeps the
+  clicked tab; ⌥⌘W and the File menu keep the active one (spec 11)
 
 ---
 

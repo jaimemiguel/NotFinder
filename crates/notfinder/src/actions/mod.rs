@@ -12,6 +12,7 @@
 pub mod app;
 pub mod chrome;
 pub mod cloud;
+pub mod compare;
 pub mod disk_usage;
 pub mod drop_stack;
 pub mod duplicates;
@@ -27,6 +28,7 @@ pub mod scripts;
 pub mod search;
 pub mod selection;
 pub mod sidebar;
+pub mod smart_folders;
 pub mod tabs;
 pub mod view;
 
@@ -44,6 +46,7 @@ pub fn registry() -> Vec<KeyAction> {
     all.extend(file_ops::key_actions());
     all.extend(drop_stack::key_actions());
     all.extend(view::key_actions());
+    all.extend(compare::key_actions());
     all.extend(help::key_actions());
     all.extend(chrome::key_actions());
     all.extend(preview::key_actions());

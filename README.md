@@ -68,7 +68,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) to get going.
 Switching to a Mac is great right up until you open Finder. No cut and paste,
 no folder tree, no "This PC", no way to plug in your Android phone and just
 copy your photos. NotFinder is built to pick up Windows switchers (welcome,
-defectors 👋) right where Explorer left them:
+defectors 👋) right where Explorer left them. At the first start it asks what
+you're used to: pick **Windows Explorer**, and the folder tree and the shortcuts
+you know are there. You can change your mind any time in Settings.
 
 | You're used to… | NotFinder |
 | :-- | :-- |
@@ -130,8 +132,9 @@ installer and the bloated `node_modules` stand out at a glance.
 * **Several windows** (`⌘N`), each with its own tabs and split view. Drag files
   from one to another; all of them come back after a restart.
 * List, icon, column, and gallery views, with sorting, grouping by kind, and
-  folder sizes. In column view, drag a column's edge to set its width, or let
-  every column fit its longest name.
+  folder sizes. In list view, drag Name as wide as your longest file name; what
+  no longer fits scrolls sideways. In column view, drag a column's edge to set
+  its width, or let every column fit its longest name.
 * **Folders remember their view** if you like (**View › Remember This Folder's
   View**), so Photos opens as a gallery and Downloads as a list by date. One
   switch in Settings does it for every folder.
@@ -164,6 +167,8 @@ installer and the bloated `node_modules` stand out at a glance.
 * **Recents** (`⇧⌘F`, or at the top of Favorites): every file you opened
   lately, from any folder, grouped into Today, Yesterday, Previous 7 Days and
   so on, the same list Finder shows.
+* **Your Smart Folders from Finder** are in the sidebar, too: a click lists what
+  they find, the newest first. **Edit in Finder…** changes what they search for.
 * **In-place filter** (`/`, or just start typing) with operators like
   `kind:image`, `ext:rs`, `size:>10mb`, `date:7d`, `tag:red`, and
   `content:todo`. The command palette knows them too and searches your whole
@@ -188,12 +193,19 @@ installer and the bloated `node_modules` stand out at a glance.
   own with a name and a color, and undo it all with `⌘Z`. Colored dots sit next
   to the names in every view, and `tag:red` or `tag:"Client A"` finds them, in a
   folder or everywhere. A **Tags** column sorts by them and lets you edit them
-  right there, for one file or the whole selection (`⌃T`). They're the same tags
-  Finder uses.
+  right there, for one file or the whole selection (`⌃T`). The inspector shows
+  and edits them, too. They're the same tags Finder uses.
 * **Drop Stack** at the bottom of the sidebar: collect files from many folders
   (`⌘S`, or drag them there), open the destination, and move or copy everything
   at once (`⇧⌘V`) or group after group (`⌃⌘V`), or drag each one to where it
-  belongs. One `⌘Z` takes back a whole delivery.
+  belongs. One `⌘Z` takes back a whole delivery. Folded, it is a single line that
+  shows its files when you point at it.
+* **Compare Folders:** show two folders side by side, such as your photos and
+  their backup, and see what is missing, newer or different, also inside of their
+  subfolders (**View › Compare Folders**, or select two folders and
+  right-click). One click selects what the copy lacks, a second one copies each
+  file into the subfolder where it belongs. To be sure, compare the contents of
+  the files: that also finds damaged copies and renamed files.
 * Pasting a copy into the same folder names it "name copy", the way it should.
 * **The sounds you know from Finder** when files go to the Trash, are deleted,
   or are done copying. One switch in Settings turns them off.
@@ -283,7 +295,7 @@ explains the layout.
 | :-- | :-- | :-- |
 | Command palette / search | `⌘P` / `⌘F` | `⌘P` / `⌘F` or `F3` |
 | Filter this folder | `/` or just start typing | `/` or just start typing |
-| Open | `⌘↓` | `Return` |
+| Open | `⌘O` or `⌘↓` | `Return` or `⌘O` |
 | Rename | `Return` or `F2` | `F2` |
 | Go up | `⌘↑` or `⌫` | `⌥↑` |
 | Back / Forward | `⌘[` / `⌘]` | `⌫` or `⌥←` / `⌥→` |
@@ -298,6 +310,7 @@ explains the layout.
 | Edit the path | `⌘L` or `⇧⌘G` | `⌘L` or `⇧⌘G` |
 | New tab / Close tab | `⌘T` / `⌘W` | `⌘T` / `⌘W` |
 | New window / Close window | `⌘N` / `⇧⌘W` | `⌘N` / `⇧⌘W` |
+| Close other tabs / Close all windows | `⌥⌘W` / `⌥⇧⌘W` | `⌥⌘W` / `⌥⇧⌘W` |
 | Add to Drop Stack | `⌘S` | `⌘S` |
 | Move the Drop Stack here / only its next group | `⇧⌘V` / `⌃⌘V` | `⇧⌘V` / `⌃⌘V` |
 | Show hidden files | `⇧⌘.` | `⇧⌘.` |

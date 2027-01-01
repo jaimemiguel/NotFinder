@@ -52,6 +52,13 @@ pub struct ThemeColors {
     pub sidebar_current: Rgba,
     pub sidebar_current_text: Rgba,
 
+    // The inspector and the other areas that look like the sidebar without
+    // being it. They and the tabs can keep the theme's colour when the
+    // sidebar has a picked one (spec 33 §3).
+    pub panel: Rgba,
+    pub panel_hover: Rgba,
+    pub panel_current: Rgba,
+
     // Tabs
     pub tab_bar: Rgba,
     pub tab_active: Rgba,
@@ -114,6 +121,10 @@ impl ThemeColors {
             sidebar_current: p.surface,
             sidebar_current_text: p.text,
 
+            panel: p.sidebar,
+            panel_hover: p.hover,
+            panel_current: p.surface,
+
             tab_bar: p.sidebar,
             tab_active: p.surface,
             tab_text: p.muted_text,
@@ -137,21 +148,39 @@ impl ThemeColors {
         }
     }
 
-    /// Paint the sidebar, and everything else in its colour, in `color`
-    /// (spec 33 §3). Highlights that would vanish on it get a shade of
-    /// their own; all other roles stay the theme's.
+    /// Paint the sidebar in `color` (spec 33 §3). Highlights that would
+    /// vanish on it get a shade of their own; all other roles stay the
+    /// theme's.
     pub fn set_sidebar(&mut self, color: Rgba) {
         self.sidebar = color;
+        for highlight in [&mut self.sidebar_hover, &mut self.sidebar_current] {
+            *highlight = highlight.highlight_on(color, self.text);
+        }
+    }
+
+    /// The same for everything else that has the sidebar's colour in a
+    /// theme: the tabs, the path bar, the inspector and the other panels.
+    pub fn set_panels(&mut self, color: Rgba) {
+        self.panel = color;
         self.tab_bar = color;
         for highlight in [
-            &mut self.sidebar_hover,
-            &mut self.sidebar_current,
+            &mut self.panel_hover,
+            &mut self.panel_current,
             &mut self.tab_hover,
             &mut self.tab_active,
         ] {
             *highlight = highlight.highlight_on(color, self.text);
         }
     }
+}
+
+/// The lowest contrast of any of `texts` on any of `grounds`.
+#[cfg(test)]
+pub(crate) fn lowest_contrast(texts: &[Rgba], grounds: &[Rgba]) -> f64 {
+    texts
+        .iter()
+        .flat_map(|text| grounds.iter().map(|ground| text.contrast(*ground)))
+        .fold(f64::INFINITY, f64::min)
 }
 
 #[cfg(test)]
@@ -165,43 +194,57 @@ mod tests {
         let c = theme.colors();
         assert_eq!(c.folder_name, c.file_name);
         assert_eq!(c.tab_bar, theme.palette.sidebar);
+        assert_eq!(c.panel, theme.palette.sidebar);
         assert_eq!(c.row_selected, theme.palette.selected);
         assert_eq!(c.row_selected_text, None);
         assert_eq!(c.scrollbar_thumb.a, 51);
         assert_eq!(c.error, Rgba::hex(0xef4444));
     }
 
-    /// The lowest contrast of the sidebar's headings and names and of List
-    /// view's column titles, each on its own background (#108).
-    fn heading_contrast(c: &ThemeColors) -> f64 {
-        [
-            c.sidebar_heading.contrast(c.sidebar),
-            c.sidebar_text.contrast(c.sidebar),
-            c.header_text.contrast(c.background),
-        ]
-        .into_iter()
-        .fold(f64::INFINITY, f64::min)
+    /// The lowest contrast of the text people read, headings and hints
+    /// included, on anything it can stand on (#108).
+    fn reading_contrast(c: &ThemeColors) -> f64 {
+        let grounds = [c.background, c.sidebar, c.surface, c.hover];
+        let texts = [
+            c.text,
+            c.text_muted,
+            c.sidebar_heading,
+            c.sidebar_text,
+            c.tab_text,
+            c.header_text,
+            c.status_text,
+        ];
+        lowest_contrast(&texts, &grounds)
     }
 
     #[test]
-    fn headings_are_readable_in_the_default_themes() {
+    fn text_is_readable_in_the_default_themes() {
         for name in [presets::DEFAULT_LIGHT, presets::DEFAULT_DARK] {
-            let contrast = heading_contrast(&presets::by_name(name).unwrap().colors());
+            let c = presets::by_name(name).unwrap().colors();
+            let contrast = reading_contrast(&c);
             assert!(contrast >= 4.5, "{name}: {contrast:.3}");
+            // Kind, Date and Size of a selected file.
+            let selected = c.text_muted.contrast(c.row_selected);
+            assert!(selected >= 4.5, "{name}, selected: {selected:.3}");
         }
     }
 
-    /// These palettes by others keep their muted text, which stays below
-    /// 4.5. Every other theme, and every new one, has to reach it.
+    /// These palettes by others keep their colours, and their muted text
+    /// stays below 4.5 somewhere. Every other theme, and every new one, has
+    /// to reach it.
     #[test]
-    fn only_known_themes_have_faint_headings() {
+    fn only_themes_by_others_have_faint_text() {
         let faint: Vec<String> = presets::builtin()
             .into_iter()
-            .filter(|theme| heading_contrast(&theme.colors()) < 4.5)
+            .filter(|theme| reading_contrast(&theme.colors()) < 4.5)
             .map(|theme| theme.name)
             .collect();
         let known = [
+            "Catppuccin Frappé",
             "Catppuccin Latte",
+            "Nord",
+            "Tokyo Night",
+            "Gruvbox Dark",
             "One Dark",
             "Solarized Dark",
             "Everforest",
@@ -211,6 +254,17 @@ mod tests {
         assert_eq!(faint, known);
     }
 
+    /// The folders after the current one in the path bar (spec 14) are dim
+    /// to tell them from the way to it.
+    #[test]
+    fn dim_text_stands_out_from_muted_text() {
+        for theme in presets::builtin() {
+            let c = theme.colors();
+            let step = c.text_muted.contrast(c.text_dim);
+            assert!(step >= 1.4, "{}: {step:.3}", theme.name);
+        }
+    }
+
     #[test]
     fn a_picked_sidebar_changes_only_the_areas_in_its_colour() {
         let theme = presets::by_name("GitHub Light").unwrap();
@@ -218,12 +272,19 @@ mod tests {
         let mut c = theme.colors();
         c.set_sidebar(white);
         // White is far enough from the highlights to keep them all.
-        let expected = ThemeColors {
+        let only_sidebar = ThemeColors {
             sidebar: white,
-            tab_bar: white,
             ..theme.colors()
         };
-        assert_eq!(c, expected);
+        assert_eq!(c, only_sidebar);
+
+        c.set_panels(white);
+        let everywhere = ThemeColors {
+            panel: white,
+            tab_bar: white,
+            ..only_sidebar
+        };
+        assert_eq!(c, everywhere);
     }
 
     #[test]
@@ -234,6 +295,7 @@ mod tests {
             for color in crate::swatches::swatches().into_iter().chain(own) {
                 let mut c = theme.colors();
                 c.set_sidebar(color);
+                c.set_panels(color);
                 // A colour as dark as the text hides the text as well.
                 if color.distance(c.text) < 80 {
                     continue;
@@ -241,6 +303,8 @@ mod tests {
                 for highlight in [
                     c.sidebar_hover,
                     c.sidebar_current,
+                    c.panel_hover,
+                    c.panel_current,
                     c.tab_hover,
                     c.tab_active,
                 ] {

@@ -44,8 +44,9 @@ ARCHITECTURE "Shared state"). Every control applies **immediately and live**
   pane's accent top border applies as usual.
 * The status bar summary reads "Settings".
 * Keyboard while a Settings tab is active (and the palette is closed): only
-  these shortcuts work — Close tab, New tab, Next tab, Previous tab, Switch
-  split pane, Command palette, Keyboard shortcuts (F1). All other file
+  these shortcuts work — Close tab, Close other tabs, Close window, Close all
+  windows, New tab, Next tab, Previous tab, Switch split pane, Command palette,
+  Keyboard shortcuts (F1). All other file
   shortcuts are ignored (there are no files to act on). Keys consumed by a
   Settings field (hex entry, opacity entry, shortcut recording) never reach
   the browser.
@@ -62,7 +63,7 @@ ARCHITECTURE "Shared state"). Every control applies **immediately and live**
 
 ### Structure
 
-* Left **rail** (184 px, sidebar colour, hairline right border): bold title
+* Left **rail** (184 px, panel colour (33 §3), hairline right border): bold title
   "Settings", the **search field** (see Search below), then the pages, each
   with a glyph:
   * **General** (⚙)
@@ -128,7 +129,7 @@ ARCHITECTURE "Shared state"). Every control applies **immediately and live**
 ### Card
 
 * Full width, rounded, 1 px border, faint surface tint (~20 %). Header:
-  semibold title + optional dim subtitle (below the title when it doesn't
+  semibold title + optional muted subtitle (below the title when it doesn't
   fit next to it, wrapped if needed); hairline; then rows separated by
   hairlines, each padded 16 × 12 px.
 * Nothing sticks out of a card, down to the smallest window (600 px wide)
@@ -158,12 +159,14 @@ Header: "General" — how the explorer behaves and what the side panels show.
 
 | Control | Type | Default | Effect |
 |---|---|---|---|
+| **Set up like Explorer or Finder** | button row | — | **Choose…** asks in the main window what the first start asked: folder tree, shortcuts, double-click and colours in one go (spec 40 F42) |
 | **Language** | segments | Like macOS | "Like macOS (English)" names the language it stands for; then "English", "Deutsch" and every other language there is, in a second line if needed. Changes the whole interface at once (spec 42) |
 | **Open Settings in a tab** | toggle | off | Settings opens as a main-window tab instead of its own window (⌘, switches to an existing Settings tab) |
 | **Show ".." (up one level)** | toggle | on | List view shows a leading ".." row that navigates to the parent folder (never at `/`, never while filtering) |
 | **Remember the view of every folder** | toggle | off | A folder opens the way it was last left: view, sort key and direction. Off: only folders chosen with "Remember This Folder's View" do, elsewhere the view stays with the tab (spec 40 F41) |
 | **Default view** | segments | List | Icons, List, Columns, Gallery: how new tabs open, and folders without a view of their own while the toggle above is on |
 | **Default sort order** | segments | None | What they are sorted by; the chosen key again reverses the order (▲ / ▼), as in the Sort By menu |
+| **Keep folders on top** | toggle | off | Folders come before files for every sort key, also in the Sort By menus (spec 12) |
 | **Remembered views** | button row | — | "N folders have their own view."; **Forget All…** forgets them after a confirmation. No button while there are none |
 | **Text size** | stepper | 13 px (11–20) | Font size of file and folder names in List and Column view, the sidebar rows and the tab titles (1 px smaller); rows and tabs grow with it above 13 px (spec 12) |
 | **Alternate row colors** | toggle | off | List view shades every second row; the colours follow the theme until picked in Customization › List Rows (spec 40 F39) |
@@ -191,14 +194,16 @@ Header: "General" — how the explorer behaves and what the side panels show.
   (error N)" and the switch keeps its old state.
 * Not affected by "Reset General to Default".
 
-### 4.2 Inspector — "The side panel shown when you click a file."
+### 4.2 Inspector — "The side panel that shows what you select."
 
 | Control | Type | Default | Effect |
 |---|---|---|---|
-| **Preview** | toggle | off | Clicking/focusing a file shows the inspector with its preview (32). Also toggled by ⇧⌘P and ⇧Space in the file list; the description names the current shortcut, and none when there is none |
+| **Preview** | toggle | off | Shows the inspector with a preview of the focused item; without one the next setting decides (32 §1). Also toggled by ⇧⌘P and ⇧Space in the file list; the description names the current shortcut, and none when there is none |
+| **Keep open without a selection** | toggle | on | Without a focused item the inspector shows the current folder; off: it closes until an item is focused (32 §1) |
+| **Preview folders** | toggle | on | Selecting a folder lists what is in it (32 §4.6); off: the inspector stays and shows only the folder's icon and its details. Column view and Gallery don't list folders anyway |
 | **Preview in Column view** | toggle | on | Clicking/focusing a file in Column view shows its preview as the last column (32 §9). Also toggled by the same shortcut while the active tab is in Column view; the description names it likewise |
 | **Preview page controls** | toggle | on | PDFs show every page in a continuous, zoomable scroll (local) or with ‹ › page arrows (remote); off: first page as a thumbnail |
-| **Information** | toggle | off | Shows the focused item's details (kind, size, dates, dimensions, colour space, signature) below the preview; nothing on its own |
+| **Information** | toggle | off | Shows the focused item's details (kind, size, dates, dimensions, colour space, signature, tags) below the preview; nothing on its own |
 
 ### 4.3 Command Palette — "The ⌘P search and actions."
 
@@ -244,7 +249,7 @@ Header: "General" — how the explorer behaves and what the side panels show.
   (muted), and a **Remove** button (hover turns it red). Remove deletes the
   saved server immediately; if the server used password authentication, its
   password is also deleted from the Keychain.
-* No saved servers: a dim hint explaining that servers are added from the
+* No saved servers: a muted hint explaining that servers are added from the
   sidebar's "Connect to Server…" by entering `sftp://user@host` or an SSH
   alias.
 
@@ -344,6 +349,7 @@ Sections and their behaviour are in `33-themes.md`:
 | Show ".." row | on | General › Explorer |
 | Remember the view of every folder | off | General › Explorer |
 | Default view and sort order | List, None | General › Explorer |
+| Keep folders on top | off | General › Explorer, Sort By menus |
 | Text size (lists, sidebar, tabs) | 13 px (11–20) | General › Explorer |
 | Alternate row colors | off | General › Explorer |
 | Double-click to open folders | off | General › Explorer |
@@ -355,6 +361,8 @@ Sections and their behaviour are in `33-themes.md`:
 | Terminal history | off | General › Explorer |
 | Terminal history height | 140 px (from 60) | drag the terminal bar's top edge (no own control, spec 16) |
 | Preview | off | General › Inspector; ⇧⌘P (rebindable) in the file list |
+| Keep open without a selection | on | General › Inspector |
+| Preview folders | on | General › Inspector |
 | Preview in Column view | on | General › Inspector; the same shortcut in Column view |
 | Preview page controls (PDF) | on | General › Inspector |
 | Information | off | General › Inspector |

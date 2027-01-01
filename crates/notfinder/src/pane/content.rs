@@ -5,7 +5,7 @@
 use gpui::{AnyView, App, AppContext, Entity};
 
 use super::location::TabLocation;
-use crate::compare::CompareView;
+use crate::compare_tab::CompareView;
 use crate::disk_usage::DiskUsageView;
 use crate::duplicates::DuplicatesView;
 use crate::find::FindView;
@@ -42,8 +42,12 @@ pub fn content_for(location: &TabLocation, cx: &mut App) -> TabContent {
         }
         // A listing whose reader runs the search (listing/results.rs) or
         // the Recents query (listing/recents.rs), or joins the Trash of
-        // every drive (listing/trash.rs).
-        TabLocation::SearchResults(_) | TabLocation::Recents | TabLocation::Trash => {
+        // every drive (listing/trash.rs), or asks Spotlight for a Smart
+        // Folder (listing/smart_folder.rs).
+        TabLocation::SearchResults(_)
+        | TabLocation::Recents
+        | TabLocation::Trash
+        | TabLocation::SmartFolder(_) => {
             let location = location.clone();
             TabContent::Listing(cx.new(|cx| Listing::new(location, cx)))
         }

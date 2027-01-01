@@ -49,7 +49,9 @@ pub(super) fn render(
 
     let fitted = this.fitted_columns(cx);
     let row_count = this.with_rows(cx, |rows| rows.row_count());
+    let compared_hint = this.compared_hint();
     let hint = match &this.state {
+        LoadState::Ready if compared_hint.is_some() => compared_hint.filter(|h| !h.is_empty()),
         LoadState::Loading { since } if since.elapsed().as_millis() >= 300 => Some(tr("Loading…")),
         LoadState::Ready if this.order.is_empty() => Some(if this.entries.is_empty() {
             this.empty_hint(cx)
@@ -126,7 +128,8 @@ pub(super) fn row_frame(fitted: &Fitted) -> Div {
     div()
         .w_full()
         .min_w(px(fitted.row_width()))
-        .px(px(ROW_PADDING))
+        .pl(px(ROW_PADDING))
+        .pr(px(fitted.end_padding()))
         .flex()
         .flex_row()
         .items_center()
@@ -157,7 +160,7 @@ pub(super) fn cell(column: Column, fitted: &Fitted) -> Div {
     match column {
         Column::Name => div()
             .flex_1()
-            .min_w(px(NAME_MIN_WIDTH))
+            .min_w(px(fitted.name.min(NAME_MIN_WIDTH)))
             .pl(name_inset(fitted))
             .overflow_hidden(),
         _ => div()
@@ -181,6 +184,14 @@ pub(super) fn text_cell(
 ) -> Div {
     let width = fitted.width(column) - f32::from(CELL_GAP + right_inset(column, fitted));
     cell(column, fitted).child(super::views::fit_text(text, width, text_size(cx), cx))
+}
+
+/// The Found in cell: the folder shortened in the middle, whole in the
+/// tooltip (spec 40 F35).
+fn found_in_cell(folder: SharedString, fitted: &Fitted, window: &Window, cx: &gpui::App) -> Div {
+    let width = fitted.width(Column::FoundIn) - f32::from(CELL_GAP);
+    let text = super::name_fit::path_text("found-in", folder, width, text_size(cx), window);
+    cell(Column::FoundIn, fitted).child(text)
 }
 
 impl Listing {
@@ -219,6 +230,7 @@ impl Listing {
                     render_section_header(run, &fitted, row_h, text, &theme)
                 }
                 Row::Spacer => row_frame(&fitted).h(row_h).into_any_element(),
+                Row::Gap(gap) => crate::compare::gap::render(gap, row_h, &theme),
             })
             .collect()
     }
@@ -274,8 +286,17 @@ impl Listing {
                 match column {
                     Column::Name => {
                         let (icon, color) = (icon.clone(), theme.file_name);
-                        let cell =
-                            name_cell(icon, None, "..".into(), color, None, fitted, window, cx);
+                        let cell = name_cell(
+                            icon,
+                            None,
+                            "..".into(),
+                            color,
+                            None,
+                            None,
+                            fitted,
+                            window,
+                            cx,
+                        );
                         self.file_drop_parent_cell(cell, cx)
                     }
                     Column::Kind => text_cell(Column::Kind, fitted, tr("Directory"), cx)
@@ -397,7 +418,14 @@ impl Listing {
         // Inline rename replaces the name; the name cell drags and takes drops.
         let name_cell = match self.rename_field(ix, cx) {
             Some(field) => name_cell_with(icon, badge, field, fitted),
-            None => name_cell(icon, badge, name, name_color, trailing, fitted, window, cx),
+            None => {
+                // The folder of an item that is compared (spec 44).
+                let subfolders = self.compared.as_ref().is_some_and(|c| c.subfolders);
+                let folder = subfolders.then_some(muted);
+                name_cell(
+                    icon, badge, name, name_color, folder, trailing, fitted, window, cx,
+                )
+            }
         };
         let mut name_cell = Some(self.file_drag_name_cell(ix, name_cell, cx));
         let menu_target = self.is_menu_target(ix);
@@ -411,6 +439,7 @@ impl Listing {
             .children(texts.into_iter().filter_map(|(column, text)| match column {
                 Column::Name => name_cell.take(),
                 Column::Tags => Some(self.tags_cell(ix, text, muted, fitted, theme, cx)),
+                Column::FoundIn => Some(found_in_cell(text, fitted, window, cx).text_color(muted)),
                 _ => Some(text_cell(column, fitted, text, cx).text_color(muted)),
             }))
             .group(super::tag_edit::ROW_GROUP)
@@ -450,12 +479,14 @@ fn shaded(row: impl IntoElement, background: Option<gpui::Hsla>, fitted: &Fitted
 
 /// The Name cell: an 18 px icon slot with a 16 px icon (and its cloud
 /// badge), then the name and its tags' `dots`, given with their room.
+/// `folder`: the color of the folder in front of the name ("Videos/a.mov").
 #[allow(clippy::too_many_arguments)]
 pub(super) fn name_cell(
     icon: Option<std::sync::Arc<gpui::RenderImage>>,
     badge: Option<AnyElement>,
     name: SharedString,
     color: gpui::Hsla,
+    folder: Option<gpui::Hsla>,
     dots: Option<(AnyElement, f32)>,
     fitted: &Fitted,
     window: &Window,
@@ -466,7 +497,15 @@ pub(super) fn name_cell(
         - f32::from(name_inset(fitted) + ICON_SLOT + NAME_GAP)
         - dots_room.unwrap_or(0.0);
     // Long names lose their middle (spec 40 F35).
-    let name = super::name_fit::fit_name(name, width, text_size(cx), window);
+    let size = text_size(cx);
+    let name = match folder {
+        None => gpui::StyledText::new(super::name_fit::fit_name(name, width, size, window)),
+        Some(color) => {
+            let (name, folder) = super::name_fit::fit_path(name, width, size, window);
+            let folder = (folder > 0).then(|| (0..folder, gpui::HighlightStyle::color(color)));
+            gpui::StyledText::new(name).with_highlights(folder)
+        }
+    };
     let text = div()
         .min_w_0()
         .overflow_hidden()
@@ -518,7 +557,7 @@ pub(super) fn name_cell_with(
         .child(content)
 }
 
-/// A Group by Kind header: the section name, then "N items" in dim small
+/// A Group by Kind header: the section name, then "N items" in muted small
 /// text, on a faint band.
 fn render_section_header(
     run: Option<nf_core::group::SectionRun>,
@@ -534,7 +573,7 @@ fn render_section_header(
     row_frame(fitted)
         .h(row_h)
         .gap(px(8.))
-        .bg(theme.border.opacity(0.33))
+        .bg(theme.border.opacity(nf_theme::contrast::GROUP_BAND))
         .child(
             div()
                 .text_size(px(text_size))
@@ -545,7 +584,7 @@ fn render_section_header(
         .child(
             div()
                 .text_size(px(11.))
-                .text_color(theme.text_dim)
+                .text_color(theme.text_muted)
                 .child(count),
         )
         .into_any_element()

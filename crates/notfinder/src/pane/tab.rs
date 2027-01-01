@@ -2,8 +2,8 @@
 //! (spec 11 "Tab model", "Per-tab history").
 
 use gpui::{
-    div, prelude::*, AnyView, Context, Entity, EventEmitter, Focusable, IntoElement, Pixels, Point,
-    Render, ScrollHandle, Subscription, Window,
+    div, prelude::*, AnyView, App, Context, Entity, EventEmitter, Focusable, IntoElement, Pixels,
+    Point, Render, ScrollHandle, Subscription, Window,
 };
 use nf_i18n::tf;
 
@@ -14,6 +14,7 @@ use super::content::{content_for, TabContent};
 use super::history::History;
 use super::location::TabLocation;
 use super::path_editor::PathEditor;
+use super::toolbar::CompareButton;
 use crate::disk_usage::{DiskUsageEvent, DiskUsageView};
 use crate::duplicates::{DuplicatesEvent, DuplicatesView};
 use crate::folder_views::FolderView;
@@ -66,6 +67,8 @@ pub struct Tab {
     /// Frames in which the breadcrumb still scrolls to the current folder
     /// (the first layout of a new path needs a second pass).
     pub(super) crumb_reveal_frames: std::cell::Cell<u8>,
+    /// How wide the breadcrumb was in the last frame.
+    pub(super) crumb_width: std::cell::Cell<Pixels>,
     /// The current folder was listed once (so a later "not found" means it
     /// was deleted or unmounted while shown).
     listed_once: bool,
@@ -73,6 +76,9 @@ pub struct Tab {
     /// turning into the disk usage view or back). The pane moves the focus
     /// to the new content if the old one had it.
     pub(super) replaced_focus: Option<gpui::FocusHandle>,
+    /// The toolbar's Compare Folders button. The workspace sets it before
+    /// each frame: it depends on both panes.
+    pub compare_button: CompareButton,
     _subscription: Option<Subscription>,
 }
 
@@ -91,8 +97,10 @@ impl Tab {
             path_editor: None,
             breadcrumb_scroll: ScrollHandle::new(),
             crumb_reveal_frames: Default::default(),
+            crumb_width: Default::default(),
             listed_once: false,
             replaced_focus: None,
+            compare_button: CompareButton::Hidden,
             _subscription: subscription,
         };
         tab.reveal_current_crumb();
@@ -143,6 +151,8 @@ impl Tab {
                         tab.check_folder_gone(&listing, cx);
                         cx.emit(TabEvent::ContentChanged)
                     }
+                    // The comparison listens itself (spec 44).
+                    ListingEvent::Compare(_) => {}
                 },
             )),
             TabContent::DiskUsage(view) => Some(cx.subscribe(
@@ -191,6 +201,12 @@ impl Tab {
             TabContent::Listing(listing) | TabContent::Find { listing, .. } => Some(listing),
             _ => None,
         }
+    }
+
+    /// The listing shows an error instead of files.
+    pub fn has_failed(&self, cx: &App) -> bool {
+        let failed = |l: &Entity<Listing>| matches!(l.read(cx).state(), LoadState::Failed(_));
+        self.listing().is_some_and(failed)
     }
 
     /// The disk usage view, when the tab shows one (spec 40 F28).
@@ -343,7 +359,10 @@ impl Tab {
                 listing.update(cx, |l, cx| l.reveal(name, cx));
             } else if let TabContent::Find { view, .. } = &self.content {
                 view.update(cx, |view, cx| view.start(cx));
-            } else if matches!(location, TabLocation::SearchResults(_)) {
+            } else if matches!(
+                location,
+                TabLocation::SearchResults(_) | TabLocation::SmartFolder(_)
+            ) {
                 // A click on the saved search shown: nothing watches its
                 // folders, so look again.
                 self.refresh(cx);
@@ -359,6 +378,7 @@ impl Tab {
                 TabLocation::Recents
                     | TabLocation::Trash
                     | TabLocation::SearchResults(_)
+                    | TabLocation::SmartFolder(_)
                     | TabLocation::DiskUsage(_)
                     | TabLocation::Duplicates(_)
                     | TabLocation::Compare { .. }
@@ -447,7 +467,7 @@ impl Tab {
 
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         if let Some(listing) = self.listing() {
-            listing.update(cx, |l, cx| l.reload(cx));
+            listing.update(cx, |l, cx| l.refresh(cx));
         }
     }
 
@@ -503,6 +523,7 @@ impl Render for Tab {
                 d.child(super::path_bar::render(self, window, cx))
             })
             .children(super::trash_header::render(self, cx))
+            .children(crate::compare::strip::render(self, cx))
             .child(div().flex_1().min_h_0().w_full().child(self.content_view()))
     }
 }

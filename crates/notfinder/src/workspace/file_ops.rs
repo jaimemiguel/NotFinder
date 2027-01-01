@@ -15,8 +15,9 @@ use nf_i18n::tf;
 
 use super::overlays::Placement;
 use super::Workspace;
-use crate::actions::file_ops::{self as fa, Command, DropFiles, FileCommand, TrashFiles};
+use crate::actions::file_ops::{self as fa, Command, DropFiles, FileCommand, TagPlace, TrashFiles};
 use crate::dialogs::batch_rename::BatchRenameDialog;
+use crate::ops::open::{open_now, Opened};
 use crate::ops::{history, messages, run_job};
 use crate::pane::TabLocation;
 
@@ -70,7 +71,7 @@ pub(super) fn register(element: Stateful<Div>, cx: &mut Context<Workspace>) -> S
             let targets = ws.targets(cx);
             let focused = ws.focused_target(cx).filter(|path| targets.contains(path));
             if let Some(at) = focused.or_else(|| targets.first().cloned()) {
-                ws.edit_tags(targets, at, window, cx)
+                ws.edit_tags(targets, TagPlace::Item(at), window, cx)
             }
         }))
         .on_action(cx.listener(|ws, _: &fa::MoveToTrash, window, cx| {
@@ -165,23 +166,6 @@ fn share(paths: &[PathBuf], at: (f32, f32), window: &Window) {
     }
 }
 
-fn open_files(paths: Vec<PathBuf>, cx: &mut App) {
-    let open = cx.background_executor().spawn(async move {
-        paths
-            .iter()
-            .filter_map(|p| nf_macos::open_path(p).err())
-            .map(|e| e.to_string())
-            .collect::<Vec<_>>()
-    });
-    cx.spawn(async move |cx| {
-        let errors = open.await;
-        if let Some(text) = messages::problems_text(&errors) {
-            cx.update(|cx| crate::notices::show_error(cx, text)).ok();
-        }
-    })
-    .detach();
-}
-
 /// Remembered left-side item for the two-step "Select Left for Compare" workflow.
 #[derive(Default)]
 struct CompareLeft(Option<PathBuf>);
@@ -191,7 +175,6 @@ impl gpui::Global for CompareLeft {}
 pub(super) fn compare_left(cx: &App) -> Option<PathBuf> {
     cx.try_global::<CompareLeft>().and_then(|c| c.0.clone())
 }
-
 impl Workspace {
     pub(super) fn with_active_listing(
         &mut self,
@@ -310,6 +293,7 @@ impl Workspace {
                 listing.update(cx, |l, cx| l.reload(cx));
             }
         }
+        self.inspector.update(cx, |i, cx| i.read_tags_again(cx));
     }
 
     /// Select `placed` in every pane whose folder holds them (F09).
@@ -331,7 +315,10 @@ impl Workspace {
                 .filter(|p| p.parent() == Some(folder.as_path()))
                 .map(|p| nf_core::entry::display_name(p))
                 .collect();
-            if !names.is_empty() {
+            // Not only some of them while two folders are compared with their
+            // subfolders.
+            let some = names.len() < placed.len() && listing.read(cx).lists_subfolders();
+            if !names.is_empty() && !some {
                 listing.update(cx, |l, cx| l.select_names(names, cx));
             }
         }
@@ -463,7 +450,13 @@ impl Workspace {
                 start,
                 move |dest, window, cx| {
                     ws.update(cx, |ws, cx| {
-                        ws.transfer_into(vec![(mode, targets.clone())], dest, window, cx);
+                        ws.transfer_into(
+                            vec![(mode, targets.clone())],
+                            dest,
+                            crate::ops::on_request::Contents::OnDisk,
+                            window,
+                            cx,
+                        );
                     })
                     .ok();
                 },
@@ -914,7 +907,8 @@ impl Workspace {
                     Mode::Move
                 };
                 if let Some(folder) = self.other_pane_folder(cx) {
-                    self.transfer_into(vec![(mode, targets)], folder, window, cx);
+                    let folders = self.folders_across(targets, &folder, cx);
+                    self.transfer_into_folders(mode, folders, window, cx);
                 }
             }
             Command::CopyToFolder => self.pick_and_transfer(targets, Mode::Copy, window, cx),
@@ -926,7 +920,7 @@ impl Workspace {
             Command::AddToDropStack => crate::drop_stack::add(targets, cx),
             Command::Tag(change) => self.change_tags(targets, change, cx),
             Command::NewTag => self.show_new_tag(targets, window, cx),
-            Command::EditTags { at } => self.edit_tags(targets, at, window, cx),
+            Command::EditTags(place) => self.edit_tags(targets, place, window, cx),
             Command::MoveToTrash => self.request_trash(targets, window, cx),
             Command::DeleteImmediately => self.confirm_delete(targets, window, cx),
             Command::NewFolder | Command::NewFile => {
@@ -949,33 +943,76 @@ impl Workspace {
         }
     }
 
+    /// Open files in their apps. An alias of a folder opens like the folder
+    /// itself: in the active tab if it is opened `alone`, else in a new one.
+    pub(super) fn open_files(
+        &mut self,
+        paths: Vec<PathBuf>,
+        alone: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let open = cx.background_executor().spawn(async move {
+            let (mut folders, mut errors) = (Vec::new(), Vec::new());
+            for path in &paths {
+                match open_now(path) {
+                    Ok(Opened::Alias(folder)) => folders.push(folder),
+                    Ok(Opened::InApp) => {}
+                    Err(e) => errors.push(e.to_string()),
+                }
+            }
+            (folders, errors)
+        });
+        // Another tab may be active by the time a slow drive answers.
+        let (pane, tab) = (self.active_pane().clone(), self.active_tab(cx));
+        cx.spawn_in(window, async move |_, cx| {
+            let (folders, errors) = open.await;
+            cx.update(|window, cx| {
+                if let Some(text) = messages::problems_text(&errors) {
+                    crate::notices::show_error(cx, text);
+                }
+                for folder in folders {
+                    let location = TabLocation::Local(folder);
+                    if alone {
+                        tab.update(cx, |tab, cx| tab.navigate(location, None, cx));
+                    } else {
+                        pane.update(cx, |pane, cx| {
+                            pane.insert_tab(pane.tab_count(), location, window, cx)
+                        });
+                    }
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// Open from the context menu: one folder navigates; otherwise files
     /// open in their apps and folders open as new tabs (spec 22).
     fn open_targets(&mut self, targets: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
-        let is_folder = |p: &PathBuf| {
-            p.is_dir()
-                && !nf_core::kind::is_package_extension(
-                    &nf_core::entry::extension_of(&folder_display(p)).unwrap_or_default(),
-                )
-        };
+        let alone = targets.len() == 1;
         if let [only] = targets.as_slice() {
-            if is_folder(only) {
-                let location = TabLocation::Local(only.clone());
+            if let Some(location) = opens_here(only) {
                 self.active_tab(cx)
                     .update(cx, |tab, cx| tab.navigate(location, None, cx));
                 return;
             }
         }
-        let (folders, files): (Vec<PathBuf>, Vec<PathBuf>) =
-            targets.into_iter().partition(is_folder);
+        let (mut locations, mut files) = (Vec::new(), Vec::new());
+        for target in targets {
+            match opens_here(&target) {
+                Some(location) => locations.push(location),
+                None => files.push(target),
+            }
+        }
         if !files.is_empty() {
-            open_files(files, cx);
+            self.open_files(files, alone, window, cx);
         }
         let pane = self.active_pane().clone();
-        for folder in folders {
+        for location in locations {
             pane.update(cx, |pane, cx| {
                 let index = pane.tab_count();
-                pane.insert_tab(index, TabLocation::Local(folder), window, cx)
+                pane.insert_tab(index, location, window, cx)
             });
         }
     }
@@ -1006,9 +1043,23 @@ fn shell_quote(s: &str) -> String {
     out
 }
 
+/// Where Open leads if NotFinder shows `path` itself: a folder, or what a
+/// Smart Folder finds (spec 40 F43).
+fn opens_here(path: &Path) -> Option<TabLocation> {
+    if opens_as_folder(path) {
+        return Some(TabLocation::Local(path.to_path_buf()));
+    }
+    crate::smart_folders::location(path).filter(|_| path.is_file())
+}
+
+/// Whether Open goes into `path`. Packages open in their app (F23).
+fn opens_as_folder(path: &Path) -> bool {
+    path.is_dir() && !nf_core::package::is_package_dir(path, &folder_display(path))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::shell_quote;
+    use super::*;
 
     #[test]
     fn shell_quote_handles_plain_spaces_and_apostrophes() {
@@ -1016,5 +1067,34 @@ mod tests {
         assert_eq!(shell_quote("/tmp/my file.txt"), "'/tmp/my file.txt'");
         assert_eq!(shell_quote("/tmp/it's.txt"), "'/tmp/it'\\''s.txt'");
         assert_eq!(shell_quote(""), "''");
+    }
+
+    #[test]
+    fn open_shows_what_a_smart_folder_finds() {
+        let dir = tempfile::tempdir().unwrap();
+        let smart = dir.path().join("Unpaid.savedSearch");
+        assert_eq!(opens_here(&smart), None);
+        std::fs::write(&smart, b"").unwrap();
+        assert_eq!(opens_here(&smart), Some(TabLocation::SmartFolder(smart)));
+        let folder = dir.path().to_path_buf();
+        assert_eq!(
+            opens_here(&folder),
+            Some(TabLocation::Local(folder.clone()))
+        );
+        assert_eq!(opens_here(&folder.join("notes.txt")), None);
+    }
+
+    #[test]
+    fn open_goes_into_folders_but_not_into_packages() {
+        nf_core::package::set_probe(nf_macos::is_package);
+        let dir = tempfile::tempdir().unwrap();
+        // macOS knows `.pvt` (a Live Photo) as a package; our list doesn't.
+        for name in ["release.v2", "Tool.app", "Photo.pvt"] {
+            std::fs::create_dir(dir.path().join(name)).unwrap();
+        }
+        assert!(opens_as_folder(&dir.path().join("release.v2")));
+        assert!(!opens_as_folder(&dir.path().join("Tool.app")));
+        assert!(!opens_as_folder(&dir.path().join("Photo.pvt")));
+        assert!(!opens_as_folder(&dir.path().join("missing")));
     }
 }

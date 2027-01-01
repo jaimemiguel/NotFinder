@@ -10,10 +10,12 @@ use std::sync::Arc;
 
 use gpui::{
     div, img, prelude::*, px, App, ClipboardItem, Context, DismissEvent, EventEmitter, FocusHandle,
-    Focusable, FontWeight, IntoElement, KeyDownEvent, Render, SharedString, Task, Window,
+    Focusable, FontWeight, IntoElement, KeyDownEvent, Render, ScrollHandle, SharedString, Task,
+    Window,
 };
 use nf_core::dir_size::{dir_size, DirSize};
-use nf_core::info::{owner_label, ItemInfo};
+use nf_core::info::{owner_label, ItemInfo, Row};
+use nf_core::tags::Tag;
 use nf_core::Entry;
 use nf_i18n::tr;
 
@@ -23,18 +25,33 @@ use crate::ui::text_input as input;
 use crate::workspace::overlays::Placement;
 use crate::workspace::Workspace;
 
+const WIDTH: f32 = 420.0;
+const PADDING: f32 = 20.0;
+const ICON: f32 = 48.0;
+/// Between the header, the rows and the buttons.
+const GAP: f32 = 14.0;
+const BUTTONS: f32 = 32.0;
+/// Left free above and below the card in a low window.
+const MARGIN: f32 = 16.0;
 /// Entries a folder walk may visit before giving up.
 const WALK_CAP: usize = 10_000_000;
 
+/// How high the rows may get in a window `height` px high. More of them (a
+/// long path, many tags) scroll, so the buttons stay in the window.
+fn rows_max_height(height: f32) -> f32 {
+    let around = 2.0 * (MARGIN + PADDING + 1.0) + ICON + BUTTONS + 2.0 * GAP;
+    (height - around).max(0.0)
+}
+
 /// The item Get Info describes: the selection's first item by path, else
-/// the focused item, else the folder itself (not for search results,
-/// Recents or the Trash).
+/// the focused item, else the folder itself (not for results such as
+/// Recents).
 fn target(ws: &Workspace, cx: &App) -> Option<Entry> {
     let listing = ws.active_listing(cx)?;
     let listing = listing.read(cx);
     let folder = match listing.location() {
         TabLocation::Local(folder) => Some(folder),
-        TabLocation::SearchResults(_) | TabLocation::Recents | TabLocation::Trash => None,
+        location if location.is_results() => None,
         _ => return None,
     };
     let mut selected: Vec<&Entry> = listing.selected_entries();
@@ -94,8 +111,12 @@ pub struct GetInfo {
     entry: Entry,
     info: Option<ItemInfo>,
     owner: Option<String>,
+    /// Only to look at: the tag picker would take the card's place.
+    tags: Option<Vec<Tag>>,
     /// `None` while the folder walk runs; `Some(None)` when it gave up.
     folder_total: Option<Option<(u64, usize)>>,
+    /// The rows, when they are higher than the window has room for.
+    scroll: ScrollHandle,
     cancel: Arc<AtomicBool>,
     _tasks: Vec<Task<()>>,
 }
@@ -124,14 +145,15 @@ impl GetInfo {
             async move {
                 let info = crate::preview::info::gather(&path);
                 let owner = info.exists.then(|| owner_label(info.uid, info.gid));
-                (info, owner)
+                (info, owner, nf_core::tags::read(&path))
             }
         });
         let mut tasks = vec![cx.spawn(async move |this, cx| {
-            let (info, owner) = details.await;
+            let (info, owner, tags) = details.await;
             this.update(cx, |this, cx| {
                 this.info = Some(info);
                 this.owner = Some(owner.unwrap_or_else(|| "--".into()));
+                this.tags = Some(tags);
                 cx.notify();
             })
             .ok();
@@ -159,7 +181,9 @@ impl GetInfo {
             entry,
             info: None,
             owner: None,
+            tags: None,
             folder_total: None,
+            scroll: ScrollHandle::new(),
             cancel,
             _tasks: tasks,
         }
@@ -191,11 +215,15 @@ impl GetInfo {
         cx.stop_propagation();
     }
 
-    fn rows(&self) -> Vec<(&'static str, String)> {
+    fn rows(&self) -> Vec<Row> {
         match &self.info {
-            Some(info) => info.get_info_rows(self.folder_total, self.owner.as_deref()),
+            Some(info) => info.get_info_rows(
+                self.folder_total,
+                self.owner.as_deref(),
+                self.tags.as_deref(),
+            ),
             None => vec![
-                (tr("Kind"), self.entry.kind.to_string()),
+                (tr("Kind"), self.entry.kind.as_ref().into()),
                 (tr("Size"), "…".into()),
             ],
         }
@@ -228,7 +256,7 @@ fn button(
 }
 
 impl Render for GetInfo {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let icon = crate::icons::entry_icon_at(&self.entry, true, 48, cx);
         let name: SharedString = if self.entry.path == std::path::Path::new("/") {
@@ -237,6 +265,7 @@ impl Render for GetInfo {
             self.entry.name.clone().into()
         };
         let rows = self.rows();
+        let max_height = rows_max_height(f32::from(window.viewport_size().height));
         div()
             .id("get-info")
             // Browser shortcuts require `!TextInput`: with it in the key
@@ -247,11 +276,11 @@ impl Render for GetInfo {
             .on_action(cx.listener(|_, _: &input::Cancel, _, cx| cx.emit(DismissEvent)))
             .on_action(cx.listener(|_, _: &input::Submit, _, cx| cx.emit(DismissEvent)))
             .on_key_down(cx.listener(Self::on_key_down))
-            .w(px(420.))
-            .p(px(20.))
+            .w(px(WIDTH))
+            .p(px(PADDING))
             .flex()
             .flex_col()
-            .gap(px(14.))
+            .gap(px(GAP))
             .rounded(px(12.))
             .bg(theme.surface)
             .border_1()
@@ -267,8 +296,8 @@ impl Render for GetInfo {
                     .child(
                         div()
                             .flex_none()
-                            .size(px(48.))
-                            .children(icon.map(|i| img(i).size(px(48.)))),
+                            .size(px(ICON))
+                            .children(icon.map(|i| img(i).size(px(ICON)))),
                     )
                     .child(
                         div()
@@ -280,7 +309,24 @@ impl Render for GetInfo {
                             .child(name),
                     ),
             )
-            .child(crate::preview::info::rows(&rows, 84., &theme))
+            .child(
+                div()
+                    .relative()
+                    .child(
+                        div()
+                            .id("get-info-rows")
+                            .max_h(px(max_height))
+                            .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
+                            .child(crate::preview::info_rows::rows(
+                                &rows,
+                                WIDTH - 2.0 * (PADDING + 1.0),
+                                &theme,
+                                cx,
+                            )),
+                    )
+                    .children(crate::disk_usage::list::scrollbar(&self.scroll, &theme)),
+            )
             .child(
                 div()
                     .flex()
@@ -300,5 +346,17 @@ impl Render for GetInfo {
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(DismissEvent))),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_card_fits_into_the_smallest_window() {
+        let card = rows_max_height(400.0) + 2.0 * PADDING + ICON + BUTTONS + 2.0 * GAP + 2.0;
+        assert_eq!(card, 400.0 - 2.0 * MARGIN);
+        assert_eq!(rows_max_height(100.0), 0.0);
     }
 }

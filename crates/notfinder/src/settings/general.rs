@@ -164,10 +164,19 @@ fn explorer_card(cx: &Context<SettingsView>) -> AnyElement {
         theme,
     )
     .into_any_element();
-    let [remember_views, default_view, default_sort, remembered_views] =
+    let [remember_views, default_view, default_sort, folders_on_top, remembered_views] =
         super::folder_views::rows(cx);
     let rows =
         vec![
+        row(
+            tr("Set up like Explorer or Finder"),
+            tr("The question from the first start: folder tree, shortcuts, double-click and \
+             colors in one go."),
+            widgets::button("settings-setup", tr("Choose…"), theme)
+                .on_click(|_, _, cx| cx.dispatch_action(&crate::actions::app::ChooseSetup)),
+            theme,
+        )
+        .into_any_element(),
         super::language::row_element(cx),
         toggle_row(
             "settings-open-in-tab",
@@ -188,6 +197,7 @@ fn explorer_card(cx: &Context<SettingsView>) -> AnyElement {
         remember_views,
         default_view,
         default_sort,
+        folders_on_top,
         remembered_views,
         text_size_row(cx),
         toggle_row(
@@ -285,9 +295,9 @@ fn inspector_card(cx: &App) -> AnyElement {
     let p = &prefs::prefs(cx).inspector;
     let preview = match crate::keymap::display_binding("preview.toggle", cx) {
         Some(key) => {
-            tf!("Clicking a file shows its preview in the inspector. {key} toggles it too.")
+            tf!("Shows the inspector with a preview of what you select. {key} toggles it too.")
         }
-        None => tr("Clicking a file shows its preview in the inspector.").to_string(),
+        None => tr("Shows the inspector with a preview of what you select.").to_string(),
     };
     let in_columns = match crate::keymap::display_binding("preview.toggle", cx) {
         Some(key) => {
@@ -302,6 +312,22 @@ fn inspector_card(cx: &App) -> AnyElement {
             preview,
             p.preview,
             |p, v| p.inspector.preview = v,
+            cx,
+        ),
+        toggle_row(
+            "settings-inspector-keep-open",
+            tr("Keep open without a selection"),
+            tr("With nothing selected, it shows the current folder; off: it closes."),
+            p.keep_open,
+            |p, v| p.inspector.keep_open = v,
+            cx,
+        ),
+        toggle_row(
+            "settings-inspector-preview-folders",
+            tr("Preview folders"),
+            tr("Selecting a folder lists what's in it; off: only its icon."),
+            p.preview_folders,
+            |p, v| p.inspector.preview_folders = v,
             cx,
         ),
         toggle_row(
@@ -323,7 +349,7 @@ fn inspector_card(cx: &App) -> AnyElement {
         toggle_row(
             "settings-inspector-information",
             tr("Information"),
-            tr("Shows the item's details below the preview (kind, size, dates, dimensions, signature)."),
+            tr("Shows the item's details below the preview (kind, size, dates, dimensions, signature, tags)."),
             p.information,
             |p, v| p.inspector.information = v,
             cx,
@@ -331,7 +357,7 @@ fn inspector_card(cx: &App) -> AnyElement {
     ];
     card(
         tr("Inspector"),
-        Some(tr("The side panel shown when you click a file.")),
+        Some(tr("The side panel that shows what you select.")),
         rows,
         cx.theme(),
     )
@@ -352,7 +378,7 @@ fn palette_card(cx: &App) -> AnyElement {
     let preview = div()
         .px(px(16.))
         .py(px(12.))
-        .child(palette_preview(p.opacity as u32, cx))
+        .child(palette_preview(p.opacity, cx))
         .into_any_element();
     let rows = vec![
         toggle_row(
@@ -376,7 +402,7 @@ fn palette_card(cx: &App) -> AnyElement {
 }
 
 /// A mock explorer with a miniature palette over it (spec 34 §4.3).
-fn palette_preview(opacity: u32, cx: &App) -> impl IntoElement {
+fn palette_preview(opacity: u8, cx: &App) -> impl IntoElement {
     let theme = cx.theme();
     let bar = |w: f32, color| div().w(px(w)).h(px(6.)).rounded(px(3.)).bg(color);
     let chip = |color| div().size(px(10.)).rounded(px(3.)).bg(color);
@@ -432,7 +458,9 @@ fn palette_preview(opacity: u32, cx: &App) -> impl IntoElement {
                 .left(px(60.))
                 .right(px(60.))
                 .rounded(px(8.))
-                .bg(theme.surface.opacity(opacity as f32 / 100.))
+                .bg(theme
+                    .surface
+                    .opacity(crate::theme::panel_opacity(opacity, cx)))
                 .border_1()
                 .border_color(theme.border_strong)
                 .shadow_lg()
@@ -472,7 +500,7 @@ fn palette_preview(opacity: u32, cx: &App) -> impl IntoElement {
                         .flex_row()
                         .gap(px(12.))
                         .text_size(px(9.))
-                        .text_color(theme.text_dim)
+                        .text_color(theme.text_muted)
                         .child(tr("↩ Open"))
                         .child(tr("esc Close")),
                 ),

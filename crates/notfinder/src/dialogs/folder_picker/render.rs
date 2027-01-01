@@ -88,7 +88,7 @@ impl FolderPicker {
             .h_full()
             .overflow_y_scroll()
             .py(px(6.))
-            .bg(theme.sidebar)
+            .bg(theme.panel)
             .border_r_1()
             .border_color(theme.border);
         let mut n = 0;
@@ -121,7 +121,7 @@ impl FolderPicker {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let current = self.tree.selected.as_ref() == Some(&place.path);
-        let hover = theme.sidebar_hover;
+        let hover = theme.panel_hover;
         let path = place.path.clone();
         let icon = crate::icons::path_icon(&place.path, cx);
         div()
@@ -242,7 +242,7 @@ impl FolderPicker {
                 };
                 return base
                     .child(div().flex_none().w(px(DISCLOSURE_W)))
-                    .text_color(theme.text_dim)
+                    .text_color(theme.text_muted)
                     .child(text)
                     .into_any_element();
             }

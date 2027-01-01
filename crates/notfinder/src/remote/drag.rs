@@ -22,6 +22,7 @@ use nf_i18n::tr;
 
 use super::transfer::{self, RemoteItems};
 use crate::listing::Listing;
+use crate::ops::Contents;
 use crate::pane::location::RemoteLocation;
 use crate::pane::TabLocation;
 use crate::theme::ActiveTheme;
@@ -162,7 +163,7 @@ fn workspace(window: &Window) -> Option<gpui::WeakEntity<Workspace>> {
 }
 
 fn upload(paths: Vec<PathBuf>, dest: RemoteLocation, window: &mut Window, cx: &mut App) {
-    if paths.is_empty() {
+    if paths.is_empty() || crate::listing::refuse_promised(cx) {
         return;
     }
     if crate::drop_stack::store::drag(cx).is_some() {
@@ -179,7 +180,7 @@ fn upload(paths: Vec<PathBuf>, dest: RemoteLocation, window: &mut Window, cx: &m
         return;
     }
     if let Some(ws) = workspace(window) {
-        super::paste::upload_into(ws, paths, dest, cx);
+        super::paste::upload_into(ws, paths, Contents::OnDisk, dest, cx);
     }
 }
 

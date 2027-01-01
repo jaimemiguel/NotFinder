@@ -28,12 +28,12 @@ mod window;
 
 use gpui::{
     div, prelude::*, px, Action, AnyElement, AnyWindowHandle, App, Context, Div, Entity,
-    FocusHandle, Focusable, FontWeight, IntoElement, KeystrokeEvent, Render, ScrollHandle,
-    SharedString, Stateful, Subscription, Window,
+    FocusHandle, Focusable, FontWeight, IntoElement, KeyContext, KeystrokeEvent, Render,
+    ScrollHandle, SharedString, Stateful, Subscription, Window,
 };
 use nf_i18n::tr;
 
-pub use window::{open, open_from_workspace, tab_focus_handle, tab_view};
+pub use window::{close_window, open, open_from_workspace, tab_focus_handle, tab_view};
 
 use crate::actions::{app, file_ops, navigation as nav, selection as sel, view};
 use crate::theme::ActiveTheme;
@@ -311,7 +311,7 @@ impl SettingsView {
             .flex_col()
             .gap(px(2.))
             .p(px(12.))
-            .bg(theme.sidebar)
+            .bg(theme.panel)
             .border_r_1()
             .border_color(theme.border)
             .child(
@@ -337,7 +337,7 @@ impl SettingsView {
             );
         for page in Page::ALL {
             let active = page == self.page;
-            let hover = theme.sidebar_hover;
+            let hover = theme.panel_hover;
             rail = rail.child(
                 div()
                     .id(SharedString::from(format!(
@@ -352,9 +352,7 @@ impl SettingsView {
                     .gap(px(8.))
                     .rounded(px(6.))
                     .cursor_pointer()
-                    .when(active, |d| {
-                        d.bg(theme.sidebar_current).text_color(theme.text)
-                    })
+                    .when(active, |d| d.bg(theme.panel_current).text_color(theme.text))
                     .when(!active, |d| {
                         d.text_color(theme.text_muted).hover(move |s| s.bg(hover))
                     })
@@ -385,7 +383,7 @@ impl SettingsView {
                             } else {
                                 theme.text_muted
                             })
-                            .when(selected, |d| d.bg(theme.sidebar_hover))
+                            .when(selected, |d| d.bg(theme.panel_hover))
                             .hover(move |s| s.bg(hover))
                             .child(tr(name))
                             .on_click(cx.listener(move |this, _, _, cx| this.show_section(i, cx))),
@@ -473,10 +471,15 @@ impl Render for SettingsView {
             Page::Customization => customization::render(self, window, cx),
         };
         let scrollbar = self.render_scrollbar(cx);
+        let mut key_context = KeyContext::default();
+        key_context.add("Settings");
+        if self.in_window {
+            key_context.add(crate::actions::tabs::ONLY_TAB);
+        }
 
         let root = div()
             .id("settings")
-            .key_context("Settings")
+            .key_context(key_context)
             .track_focus(&self.focus_handle)
             .size_full()
             .flex()
@@ -502,6 +505,11 @@ impl Render for SettingsView {
                     }
                 }),
             )
+            .when(self.in_window, |root| {
+                root.on_action(|_: &crate::actions::tabs::CloseAll, _, cx| {
+                    cx.defer(crate::workspace::session_store::close_all)
+                })
+            })
             .on_action(cx.listener(|this, _: &app::Minimize, window, cx| {
                 if this.in_window {
                     window.minimize_window();

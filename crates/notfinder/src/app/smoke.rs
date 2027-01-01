@@ -31,23 +31,41 @@
 //! second and logs how often the drop highlight changed: more than once is a
 //! flicker. `file-drop:x:y` lets go. It really moves or copies the files, so
 //! use it with throwaway folders only; without a drag or `NF_SMOKE_FILES` it
-//! does nothing.
+//! does nothing. `NF_SMOKE_PROMISES=Hello.eml:Bye.eml` drags files that the
+//! other app writes only after the drop, as Mail does with messages; one
+//! whose name starts with `broken` never arrives.
 //!
 //! With several main windows, `window:2` sends the next steps to the second
 //! one opened (they start at the first) and brings it to the front.
 //! `window:close` closes it as its red button does; an `action:` then goes to
-//! the app, as from the menu bar without a window. `menu:Window` logs the
-//! items of a menu, and which of them are greyed. `open:/some/folder` hands
+//! the app, as from the menu bar without a window. `window:opt-close` clicks
+//! that button with ⌥ held. `keycode:13:alt-cmd` presses a hardware key
+//! (13 is W) as the keyboard does, so that it also reaches the menu bar; it
+//! goes to the window in front. `menu:Window` logs the items of a menu, and
+//! which of them are greyed. `open:/some/folder` hands
 //! over a folder as macOS does for `open` and drops on the Dock icon,
 //! `dock-click` clicks that icon. `dock-menu` logs the items of its
-//! right-click menu, `dock-menu:New Window` chooses one.
+//! right-click menu, `dock-menu:New Window` chooses one. `contrast:on` and
+//! `contrast:off` turn "Increase contrast" of macOS on and off for this app
+//! only (the setting of the Mac stays as it is).
+//!
+//! The question of the very first start (spec 40 F42) would take the keys of
+//! every test with a new settings folder, so it doesn't come up here. Set
+//! `NF_FIRST_START=1` to see it, also with settings that exist.
 
 use std::time::Duration;
 
 use gpui::{AnyWindowHandle, App, AppContext, Keystroke, WindowHandle};
-use nf_macos::synthetic::FileDrag;
+use nf_macos::synthetic::{Dragged, FileDrag};
 
 use crate::workspace::Workspace;
+
+/// Whether to ask what the user is used to. `first_start`: nothing is saved
+/// yet.
+pub fn asks_at_first_start(first_start: bool) -> bool {
+    let set = |name| std::env::var_os(name).is_some();
+    set("NF_FIRST_START") || (first_start && !set("NF_SMOKE_KEYS"))
+}
 
 pub fn run_if_requested(cx: &mut App) {
     let Ok(keys) = std::env::var("NF_SMOKE_KEYS") else {
@@ -84,6 +102,17 @@ pub fn run_if_requested(cx: &mut App) {
                     // SAFETY: the window's own view, on the main thread.
                     unsafe { nf_macos::synthetic::close(view) };
                 }
+            } else if key == "window:opt-close" {
+                let view = cx
+                    .update_window(window, |_, window, _| crate::ops::ns_view(window))
+                    .ok()
+                    .flatten();
+                if let Some(view) = view {
+                    // SAFETY: the window's own view, on the main thread.
+                    unsafe { nf_macos::synthetic::option_close(view) };
+                }
+            } else if let Some((code, modifiers)) = parse_keycode(key) {
+                nf_macos::synthetic::press_key(code, modifiers);
             } else if let Some(number) = key.strip_prefix("window:") {
                 let chosen = number.parse::<usize>().ok().and_then(|n| n.checked_sub(1));
                 let Some(chosen) = chosen.and_then(|ix| opened.get(ix)) else {
@@ -93,6 +122,9 @@ pub fn run_if_requested(cx: &mut App) {
                 window = (*chosen).into();
                 cx.update_window(window, |_, window, _| window.activate_window())
                     .ok();
+            } else if let Some(state) = key.strip_prefix("contrast:") {
+                crate::theme::pretend_increase_contrast(state == "on");
+                nf_macos::synthetic::display_options_changed();
             } else if key == "dock-click" {
                 nf_macos::synthetic::dock_click();
             } else if key == "dock-menu" {
@@ -291,6 +323,23 @@ fn parse_mouse(key: &str) -> Option<MouseStep> {
     Some(MouseStep { kind, x, y, option })
 }
 
+/// `keycode:13:alt-cmd` → the hardware key and its modifiers.
+fn parse_keycode(key: &str) -> Option<(u16, nf_macos::synthetic::Modifiers)> {
+    use nf_macos::synthetic::Modifiers;
+    let (code, names) = key.strip_prefix("keycode:")?.split_once(':')?;
+    let mut modifiers = Modifiers::empty();
+    for name in names.split('-').filter(|name| !name.is_empty()) {
+        modifiers |= match name {
+            "cmd" => Modifiers::Command,
+            "alt" => Modifiers::Option,
+            "shift" => Modifiers::Shift,
+            "ctrl" => Modifiers::Control,
+            _ => return None,
+        };
+    }
+    Some((code.parse().ok()?, modifiers))
+}
+
 /// `file-enter:x:y`, `file-move:x:y`, `file-leave:x:y`, `file-drop:x:y`.
 fn parse_file_drag(key: &str) -> Option<(FileDrag, f64, f64)> {
     let (kind, point) = key.strip_prefix("file-")?.split_once(':')?;
@@ -315,7 +364,7 @@ async fn drag_file(
     y: f64,
     cx: &mut gpui::AsyncApp,
 ) {
-    let Some(paths) = dragged_files(kind) else {
+    let Some(dragged) = dragged(kind) else {
         log::error!("smoke test: nothing to drop; start a drag or set NF_SMOKE_FILES");
         return;
     };
@@ -334,7 +383,7 @@ async fn drag_file(
             .flatten();
         if let Some(view) = view {
             // SAFETY: the main window's own view, on the main thread.
-            operation = unsafe { nf_macos::synthetic::file_drag(view, kind, x, y, &paths) };
+            operation = unsafe { nf_macos::synthetic::file_drag(view, kind, x, y, &dragged) };
         }
         seen.push(highlights(cx));
         cx.background_executor()
@@ -352,15 +401,23 @@ async fn drag_file(
 
 /// The files a step of a file drag carries. Only a drop needs to know
 /// which: for the others any file will do.
-fn dragged_files(kind: FileDrag) -> Option<Vec<std::path::PathBuf>> {
+fn dragged(kind: FileDrag) -> Option<Dragged> {
     let dragged = nf_macos::drag::dragged_paths();
     if !dragged.is_empty() {
-        return Some(dragged);
+        return Some(Dragged::Files(dragged));
+    }
+    if let Some(names) = std::env::var("NF_SMOKE_PROMISES")
+        .ok()
+        .filter(|n| !n.is_empty())
+    {
+        return Some(Dragged::Promised(
+            names.split(':').map(str::to_string).collect(),
+        ));
     }
     if let Some(files) = std::env::var_os("NF_SMOKE_FILES").filter(|f| !f.is_empty()) {
-        return Some(std::env::split_paths(&files).collect());
+        return Some(Dragged::Files(std::env::split_paths(&files).collect()));
     }
-    (kind != FileDrag::Drop).then(|| std::env::current_exe().into_iter().collect())
+    (kind != FileDrag::Drop).then(|| Dragged::Files(std::env::current_exe().into_iter().collect()))
 }
 
 /// `size:WxH` → a window content size.
@@ -454,6 +511,19 @@ mod tests {
         );
         assert_eq!(parse_file_drag("file-throw:1:2"), None);
         assert_eq!(parse_file_drag("drag:1:2"), None);
+    }
+
+    #[test]
+    fn hardware_keys_parse() {
+        use nf_macos::synthetic::Modifiers;
+        let (option, command) = (Modifiers::Option, Modifiers::Command);
+        assert_eq!(
+            parse_keycode("keycode:13:alt-cmd"),
+            Some((13, option | command))
+        );
+        assert_eq!(parse_keycode("keycode:36:"), Some((36, Modifiers::empty())));
+        assert_eq!(parse_keycode("keycode:13:super"), None);
+        assert_eq!(parse_keycode("cmd-w"), None);
     }
 
     #[test]
